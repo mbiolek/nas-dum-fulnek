@@ -1,0 +1,16 @@
+# Soukromá data a přístupové údaje nepatří do GitHub repozitáře
+*.json
+!manifest.webmanifest
+*.ndfbackup
+.env
+.env.*
+zalohy/
+backups/
+*.pem
+*.key
+*.p12
+*.pfx
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc

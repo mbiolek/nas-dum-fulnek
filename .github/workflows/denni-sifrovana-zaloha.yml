@@ -1,0 +1,35 @@
+name: Denní šifrovaná záloha domu
+on:
+  schedule:
+    - cron: '27 2 * * *'  # 02:27 UTC; 03:27 v zimě, 04:27 v létě v ČR
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backup:
+    name: Export a ověření šifrované zálohy
+    if: ${{ vars.BACKUP_ENABLED == 'true' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalace knihovny pro šifrování
+        run: python -m pip install cryptography==51.0.1
+      - name: Kontrola šifrování
+        run: python scripts/cloud_backup.py selftest
+      - name: Export databáze přímo do šifrovaného souboru
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_BACKUP_KEY: ${{ secrets.SUPABASE_BACKUP_KEY }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: python scripts/cloud_backup.py backup --output backups/nas-dum-${{ github.run_id }}.ndfbackup
+      - name: Uložit šifrovaný archiv na GitHub (90 dní)
+        uses: actions/upload-artifact@v4
+        with:
+          name: zaloha-nas-dum-${{ github.run_id }}
+          path: backups/*.ndfbackup
+          retention-days: 90
+          if-no-files-found: error
