@@ -13,7 +13,7 @@
   return {d,goal:Number.isFinite(goal)&&goal>0?goal:d.goal,custom:Number.isFinite(goal)&&goal>0,value,days,from:selected[0]?.a.dt,to:selected.at(-1)?.b.dt,history,age};
  }
  function render(k,ints,goal,id='detail',compact=false){
-  const p=stats(k,ints,goal),d=p.d,known=p.value!==null,met=known&&p.value<=p.goal,shortPeriod=known&&p.days<0.95,longPeriod=known&&p.days>7,stale=known&&p.age>7;
+  const p=stats(k,ints,goal),d=p.d,known=p.value!==null,met=known&&p.value<=p.goal,shortPeriod=known&&p.days<0.95,longPeriod=known&&p.days>(k==='water'?62:7),stale=known&&p.age>(k==='water'?45:7);
   const verified=known&&!shortPeriod&&!longPeriod&&!stale,green=met&&verified;
   const c=green?'#57ef82':known?d.color:'#73949c',g= p.goal,step=Math.max(g/4,Math.max(g,p.value??0)/5),max=Math.ceil(Math.max(g*1.35,p.value??0)/step)*step;
   const y=v=>195-126*Math.min(1,Math.max(0,v/max)),level=y(p.value??0),target=y(g),u='ndf-'+k+'-'+id;
