@@ -1,0 +1,12 @@
+/* Animated consumption reservoirs – responsive, reduced-motion aware. */
+.ndf-tank-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
+.ndf-tank{min-width:0;max-width:560px;margin:0 auto;width:100%}.ndf-tank-svg{width:100%;height:auto;display:block;border-radius:17px}
+.ndf-tank-note{font-size:12px;line-height:1.45;color:var(--muted);margin:7px 0 10px}
+.ndf-goal-row{display:flex;align-items:center;gap:8px}.ndf-goal-row input{flex:1;min-width:0}.ndf-goal-row button{flex-shrink:0}
+.ndf-tank-compact .ndf-tank-note{font-size:12px}.ndf-tank-wrap{min-width:0}.ndf-tank-wrap>.actions{margin:8px 0 0}.ndf-tank-wrap>.actions button{width:100%}
+.ndf-level{animation:ndf-fill 1.15s cubic-bezier(.15,.7,.25,1) both}.ndf-wave{animation:ndf-glow 2.8s ease-in-out infinite alternate}.ndf-sparks{animation:ndf-glow 2.1s ease-in-out infinite alternate}
+@keyframes ndf-fill{from{transform:translateY(var(--ndf-start,0px))}to{transform:translateY(0)}}
+@keyframes ndf-glow{from{opacity:.68}to{opacity:1}}
+@media(max-width:850px){.ndf-tank-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.ndf-tank-grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.ndf-level,.ndf-wave,.ndf-sparks{animation:none}}
