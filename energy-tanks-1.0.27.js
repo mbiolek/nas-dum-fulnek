@@ -1,0 +1,31 @@
+/* Data-driven animated energy reservoirs. */
+(function tanks(root){
+ const fmt=(n,d=1)=>Number.isFinite(n)?n.toLocaleString('cs-CZ',{maximumFractionDigits:d}):'—', safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const defs={gas:{title:'Spotřeba plynu',unit:'kWh/den',goal:140,mult:1,source:'Hlavní plynoměr',color:'#ffad29',symbol:'M21 2C23 13 9 15 13 25c-8-4-10-10-9-13C-5 28 8 40 20 38c20-3 19-23 1-36Z'},electric:{title:'Spotřeba elektřiny',unit:'kWh/den',goal:12,mult:1,source:'Elektroměr',color:'#ffd43e',symbol:'M23 1 4 22h13l-4 17 23-25H22Z'},water:{title:'Spotřeba vody',unit:'m³/30 dní',goal:8,mult:30,source:'Vodoměr',color:'#24b8ff',symbol:'M20 1C14 12 4 20 4 27a16 16 0 0032 0C36 20 26 12 20 1Z'}};
+ function stats(k,ints,goal,now=Date.now()){
+  const d=defs[k],ok=i=>i?.valid&&Number.isFinite(i.days)&&i.days>0&&Number.isFinite(i.delta)&&i.delta>=0&&(k!=='gas'||(Number.isFinite(i.units)&&i.units>=0&&i.cost!==null))&&Number.isFinite(Date.parse(i.b.dt))&&Date.parse(i.b.dt)<=now;
+  const amount=i=>k==='gas'?i.units:i.delta;
+  const last=ints.at(-1),selected=[];
+  if(ok(last)){selected.unshift(last);let days=last.days;for(let j=ints.length-2;j>=0&&days<1;j--){const i=ints[j];if(!ok(i)||i.b.dt!==selected[0].a.dt||days+i.days>7)break;selected.unshift(i);days+=i.days}}
+  const days=selected.reduce((s,i)=>s+i.days,0),total=selected.reduce((s,i)=>s+amount(i),0),value=days>0?total/days*d.mult:null;
+  const history=ints.filter(ok).slice(-8).map(i=>({x:Date.parse(i.b.dt),y:amount(i)/i.days*d.mult}));
+  const age=selected.length?(now-Date.parse(last.b.dt))/86400000:null;
+  return {d,goal:Number.isFinite(goal)&&goal>0?goal:d.goal,custom:Number.isFinite(goal)&&goal>0,value,days,from:selected[0]?.a.dt,to:selected.at(-1)?.b.dt,history,age};
+ }
+ function render(k,ints,goal,id='detail',compact=false){
+  const p=stats(k,ints,goal),d=p.d,known=p.value!==null,met=known&&p.value<=p.goal,shortPeriod=known&&p.days<0.95,longPeriod=known&&p.days>(k==='water'?62:7),stale=known&&p.age>(k==='water'?45:7);
+  const verified=known&&!shortPeriod&&!longPeriod&&!stale,green=met&&verified;
+  const c=green?'#57ef82':known?d.color:'#73949c',g=p.goal,step=Math.max(g/4,Math.max(g,p.value??0)/5),max=Math.ceil(Math.max(g*1.35,p.value??0)/step)*step;
+  const y=v=>172-146*Math.min(1,Math.max(0,v/max)),level=y(p.value??0),target=y(g),u='ndf-'+k+'-'+id;
+  const label=known?fmt(p.value,2)+' '+d.unit:'Bez odečtů',status=!known?'Čekáme na platné odečty':green?'Cíl splněn':met?'Pod cílem – orientačně':fmt(p.value-g,2)+' '+d.unit+' nad cílem';
+  const ticks=Array.from({length:5},(_,i)=>max*i/4).filter(v=>Math.abs(y(v)-target)>12);
+  const pts=p.history,hi=Math.max(g,...pts.map(x=>x.y),1)*1.1,xmin=pts[0]?.x??0,xmax=pts.at(-1)?.x??0,px=x=>10+(xmax===xmin?43:(x-xmin)/(xmax-xmin)*86),py=v=>47-38*v/hi;
+  const art=root.NDFTankArt?.[k];
+  const gauge=`<svg class="ndf-live-gauge" viewBox="0 0 78 196" role="img" aria-label="Skutečná spotřeba: ${safe(label)}, cíl ${safe(fmt(g,2))} ${safe(d.unit)}"><text x="10" y="12" font-size="9" fill="#c3e3ed">${k==='water'?'m³':'kWh'}</text><rect x="7" y="26" width="13" height="146" rx="5" fill="#123746" stroke="#52808d"/>${known?`<rect x="8" y="${Math.min(171,level)}" width="11" height="${Math.max(1,172-level)}" rx="3" fill="${c}" opacity=".87"/>`:''}<path d="M24 26V172" stroke="#a9d1dc"/>${ticks.map(v=>`<path d="M24 ${y(v)}h5" stroke="#a9d1dc"/><text x="33" y="${y(v)+3}" fill="#c4e0e6" font-size="9">${safe(fmt(v,1))}</text>`).join('')}<path d="M3 ${target}H30" stroke="#83ef76" stroke-dasharray="3 2" stroke-width="1.6"/><text x="33" y="${target+3}" fill="#83ef76" font-weight="700" font-size="10">${safe(fmt(g,2))}</text></svg>`;
+  const trend=`<svg viewBox="0 0 106 54" class="ndf-tank-trend" role="img" aria-label="Historie spotřeby">${pts.length?`<path d="M8 ${py(g)}H99" stroke="#7eea8c" opacity=".55" stroke-dasharray="3 3"/><polyline points="${pts.map(t=>px(t.x)+','+py(t.y)).join(' ')}" stroke="${c}" stroke-width="1.8" fill="none"/>${pts.map(t=>`<circle cx="${px(t.x)}" cy="${py(t.y)}" r="2.4" fill="${c}"/>`).join('')}`:'<text x="53" y="28" text-anchor="middle" font-size="9" fill="#a5c1ca">Bez historie</text>'}</svg>`;
+  const bg=`<div class="ndf-tank-card"><div class="ndf-tank-head"><span class="ndf-tank-name"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="${d.symbol}" fill="${d.color}"/></svg>${safe(d.title)}</span><span class="ndf-target-pill">Cíl ${safe(fmt(g,2))} ${safe(d.unit)}</span></div><div class="ndf-tank-body">${art?`<picture class="ndf-tank-picture"><source media="(prefers-reduced-motion: reduce)" srcset="${art.jpg}"><img src="${art.gif}" alt="Ilustrační animovaná nádrž: ${safe(d.title)}" width="420" height="330" decoding="async" loading="lazy"></picture>`:'<div class="ndf-tank-placeholder">Animace není dostupná</div>'}${gauge}</div><div class="ndf-tank-results"><div class="ndf-tank-number" style="--reading-color:${c}"><strong>${safe(label)}</strong><small>${safe(status)}</small></div><div class="ndf-trend-wrap">${trend}</div></div><small class="ndf-art-caption">Ilustrační animace · stupnice a graf podle odečtů</small></div>`;
+  const note=known?`${d.source} · ${fmt(p.days,2)} dne měření · ${new Date(p.from).toLocaleString('cs-CZ',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'})} – ${new Date(p.to).toLocaleString('cs-CZ',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'})}. ${shortPeriod?'Krátký interval, předběžný přepočet. ':''}${longPeriod?'Dlouhodobý průměr, ne aktuální den. ':''}${stale?'Starší odečet. ':''}`:'Pro výpočet jsou nutné dva platné odečty.';
+  return `<div class="ndf-tank ${compact?'ndf-tank-compact':''}">${bg}<p class="ndf-tank-note">${safe(note)} ${k==='water'?'Přepočet na 30 dní.':'Přepočet na 24 hodin.'}${k==='gas'?' Zobrazuje plynoměr, nikoli odhad kotle.':''}</p>${!compact?`<form id="tankGoalForm"><label for="tankGoal">Cíl spotřeby (${safe(d.unit)})${!p.custom&&k!=='gas'?' – výchozí návrh':''}</label><div class="ndf-goal-row"><input id="tankGoal" name="goal" type="number" min="0.01" step="0.01" required value="${g}"><button type="submit">Uložit cíl</button></div></form>`:k!=='gas'&&!p.custom?'<small>Výchozí cíl lze upravit v detailu.</small>':''}</div>`;
+ }
+ root.NDFTanks={stats,render};
+})(window);
