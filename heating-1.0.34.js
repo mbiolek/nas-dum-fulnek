@@ -1,0 +1,187 @@
+(()=>{
+'use strict';
+const by=id=>document.getElementById(id),root=by('heatingPanel');
+const groups=[
+ ['Topná voda',[[8310,'Výstup kotle','°C','hot'],[8314,'Zpátečka','°C','cold'],['dt','Rozdíl ΔT','K'],[8311,'Cíl kotle','°C'],[8743,'Náběh okruhu 1','°C'],[8744,'Cíl okruhu 1','°C'],[8830,'Teplá užitková voda','°C'],[8831,'Cíl TUV','°C']]],
+ ['Dům a okolí',[[8700,'Venkovní teplota','°C'],[8740,'Pokojová teplota','°C'],[8741,'Požadovaná pokojová','°C'],[710,'Nastavení komfortu','°C']]],
+ ['Provoz kotle',[[8005,'Stav kotle','stav'],[8009,'Hořák','stav'],[8326,'Modulace','%'],[8304,'Čerpadlo kotle','stav'],[8308,'Výkon čerpadla Q1','%'],[8820,'Čerpadlo TUV','stav'],[8730,'Čerpadlo okruhu 1','stav'],[8000,'Topný okruh 1','stav'],[8330,'Provoz hořáku','h'],[8331,'Starty hořáku','×'],[8003,'Ohřev TUV','stav']]],
+ ['Odhad energie plynu od resetu čítačů',[[8380,'Celkem','kWh'],[8378,'Vytápění','kWh'],[8379,'Ohřev vody','kWh']]],
+ ['Poruchy a údržba',[[10196,'Hlášení regulátoru','kód','wide'],[10199,'Údržba','kód','wide'],[6700,'Porucha kotle','kód'],[10198,'Rozšířený kód','kód'],[10197,'Priorita','kód'],[7044,'Interval údržby','kód'],[7045,'Od údržby','kód']]],
+ ['Čítače Olimexu od spuštění',[[20000,'Běh hořáku','s'],[20001,'Starty hořáku','×'],[20004,'Ohřev TUV','s'],[20005,'Cykly TUV','×']]]
+];
+const list=groups.flatMap(g=>g[1]), defs=new Map(list.map(row=>[row[0],row])), values=new Map();
+const fmt=v=>v.toLocaleString('cs-CZ',{maximumFractionDigits:2}), clock=t=>new Date(t).toLocaleTimeString('cs-CZ'), stale=90000;
+let sessionStart=0, client=null, subscribed=false, online=null,last=0,db,ready=false,chartSeq=0,paintTimer;
+const day=86400000;
+
+let sourceOK=false;
+async function syncLive(){
+ if(client||root.hidden)return;
+ try{
+ const rows=await H30.rpc('live');if(client)return;
+ values.clear();last=0;
+ for(let [key,[t,n,desc]] of Object.entries(rows)){
+ const id=Number(key);if(!defs.has(id)||!Number.isFinite(n))continue;
+ values.set(id,{t,n,desc});last=Math.max(last,t)
+ }
+ const a=values.get(8310),b=values.get(8314);
+ if(a&&b&&Math.abs(a.t-b.t)<=15000&&Date.now()-Math.min(a.t,b.t)<stale)values.set('dt',{t:Math.max(a.t,b.t),first:Math.min(a.t,b.t),n:a.n-b.n});
+ subscribed=true;sourceOK=true;
+ }catch{sourceOK=false;subscribed=false}
+ render()
+}
+async function graph(){
+ if(root.hidden||!ready||(!H30.profile.owner&&!H30.profile.rights.includes('history')))return;
+ const seq=++chartSeq,id=by('heatSeries').value,hours=Number(by('heatSpan').value),span=hours*3600000,now=Date.now();
+ let pts;const canvas=by('heatPlot'),note=by('heatSummary');
+ try{
+ const data=await H30.rpc('graph',{hours,metric:id});
+ pts=data.points.map(([t,v])=>({t,[id]:v}));
+ if(H30.profile.owner&&hours<=168){
+ try{const old=await legacy(now-span,now,id);if(seq!==chartSeq)return;
+ let first=pts[0]?.t??Infinity;const prior=old.filter(x=>x.t<first);pts=prior.concat(pts);
+ by('heatDB').textContent=(prior.length?'Včetně '+prior.length+' dřívějších místních vzorků. ':'')+'Centrální historie · časy příjmu. Mezery označují chybějící data.'}catch{}
+ }else by('heatDB').textContent='Centrální historie · průměry za zvolené období.';
+ }catch{if(seq===chartSeq){note.textContent='Historii nelze načíst.';canvas.hidden=true}return}
+ if(seq!==chartSeq||root.hidden)return;
+ if(client&&H30.profile.owner){const after=pts.at(-1)?.t||0;pts.push(...direct.filter(v=>v.t>=now-span&&v.t>after&&Number.isFinite(v[id])));by('heatDB').textContent='Centrální historie doplněná o přímé vzorky aktuální relace.'}
+ const gap=hours===1?90000:hours===24?600000:hours===168?3600000:hours===720?7200000:172800000;
+ canvas.hidden=!pts.length;
+ if(!pts.length){note.textContent='Pro zvolené období nejsou dostupná živá měření.';return}
+ const unit=defs.get(id==='dt'?id:Number(id))[2], lastPoint=pts.at(-1), min=Math.min(...pts.map(p=>p[id])),max=Math.max(...pts.map(p=>p[id]));
+ note.textContent='Min. '+fmt(min)+' · Max. '+fmt(max)+' '+unit+' · Poslední bod '+new Date(lastPoint.t).toLocaleString('cs-CZ')+' · Vzorky '+pts.length;
+ const w=canvas.clientWidth,h=210,d=Math.min(devicePixelRatio||1,2),ctx=canvas.getContext('2d');canvas.width=w*d;canvas.height=h*d;ctx.scale(d,d);
+ const dark=matchMedia('(prefers-color-scheme:dark)').matches,ink=dark?'#bbd7df':'#526970',color=id==='8310'?(dark?'#ff9284':'#c33924'):id==='8314'?(dark?'#80bcff':'#1865b9'):(dark?'#55dbb9':'#11786a');
+ let pad=Math.max((max-min)*.1,.5),lo=min-pad,hi=max+pad;
+ ctx.font='12px system-ui';ctx.fillStyle=ink;
+ const left=Math.max(42,...[lo,hi].map(x=>ctx.measureText(fmt(x)).width+6)),right=w-10;
+ const x=t=>left+(t-now+span)/span*(right-left),y=v=>170-150*(v-lo)/(hi-lo);
+ for(let i=0;i<4;i++){let v=lo+i*(hi-lo)/3;ctx.fillText(fmt(v),0,y(v)+4);ctx.strokeStyle=dark?'#365157':'#d8e6e5';ctx.beginPath();ctx.moveTo(left,y(v));ctx.lineTo(right,y(v));ctx.stroke()}
+ for(let i=0;i<=2;i++){let t=now-span+i*span/2;ctx.textAlign=['left','center','right'][i];ctx.fillText(span>day?new Date(t).toLocaleDateString('cs-CZ',{day:'numeric',month:'numeric'}):new Date(t).toLocaleTimeString('cs-CZ',{hour:'2-digit',minute:'2-digit'}),x(t),196)}
+ ctx.lineWidth=2;ctx.strokeStyle=ctx.fillStyle=color;ctx.beginPath();
+ pts.forEach((p,i)=>{if(!i||p.t-pts[i-1].t>gap)ctx.moveTo(x(p.t),y(p[id]));else ctx.lineTo(x(p.t),y(p[id]))});ctx.stroke();
+ pts.forEach((p,i)=>{if(i===pts.length-1||!i||p.t-pts[i-1].t>gap){ctx.beginPath();ctx.arc(x(p.t),y(p[id]),3,0,Math.PI*2);ctx.fill()}});
+}
+async function legacy(start,end,id){
+ if(!indexedDB.databases||!(await indexedDB.databases()).some(x=>x.name==='nas-dum-fulnek-boiler-1'))return [];
+ return new Promise((ok,no)=>{const r=indexedDB.open('nas-dum-fulnek-boiler-1');r.onerror=no;r.onsuccess=()=>{const db=r.result;if(!db.objectStoreNames.contains('samples')){db.close();return ok([])}const q=db.transaction('samples').objectStore('samples').getAll(IDBKeyRange.bound(start,end));q.onsuccess=()=>ok(q.result.map(p=>p.sealed?JSON.parse(homeVault.unseal("reading"+p.t,p.sealed)):p).filter(p=>Number.isFinite(p[id])));q.onerror=no;db.close()}})
+}
+function render(){
+ if(!ready||root.hidden)return;
+ const now=Date.now(),fresh=subscribed&&online!==false&&last>=sessionStart&&last&&now-last<stale;
+ if(H30.profile.owner){by('heatLogin').hidden=!!client;by('heatStop').hidden=!client}
+ by('heatState').textContent=client?(!subscribed?'Připojování k EMQX…':online===false?'Olimex offline':fresh?'Přímé čtení · EMQX':'Čekám na živá data'):!sourceOK?'Ověřuji spojení s databází…':fresh?'Živá data · centrální příjem':last?'Zastaralá data':'Databáze připojena · čekám na měření';
+ by('heatState').classList.toggle('live',!!fresh);
+ by('heatTime').textContent='Poslední měření (čas příjmu) '+(last?new Date(last).toLocaleString('cs-CZ'):'—');
+
+ for(const [id,title,unit] of list){
+ const v=values.get(id),out=by('hv'+id),meta=by('hm'+id);
+ let old=v&&(!subscribed||online===false||v.t<sessionStart||now-v.t>=stale);
+ let valid=v&&(id!=='dt'||(!old&&now-v.first<stale));
+ out.classList.toggle('miss',!valid||old||v?.saved);
+ if(!valid){out.textContent='Nedostupné';meta.textContent=v?'Poslední příjem '+clock(v.t):id==='dt'?'Výstup − zpátečka':'Parametr '+id;continue}
+ let label=fmt(v.n)+(unit==='stav'||unit==='kód'?'':' '+unit);
+ if(unit==='stav')label=v.desc||([8304,8730,8820].includes(id)&&[0,1].includes(v.n)?['Vypnuto','Zapnuto'][v.n]:'Kód '+v.n);
+ if(id===7044||id===7045)label=fmt(v.n)+' měs.';else if(id===6700&&v.n===0)label='Bez poruchy';else if(unit==='kód'&&id!==10197)label=v.n===0?'Kód 0':id===10196&&v.n===105?'105 · Hlášení údržby':id===10199&&v.n===3?'3 · Překročen interval údržby':v.desc?v.n+' · '+v.desc:'Kód '+v.n;
+ out.textContent=label;
+ meta.textContent=old?'Zastaralé · příjem '+new Date(v.t).toLocaleString('cs-CZ'):v.saved?'Uložená zpráva · stáří neznámé':(id==='dt'?'Výpočet':id)+' · '+clock(v.t);
+ }
+}
+
+const broker='wss://cd4f6f73.aka.eu-central-1.emqxsl.com:8084/mqtt';const direct=[];
+function record(id,n,t){let bucket=Math.floor(t/30000)*30000;
+if(direct.at(-1)?.t!==bucket)direct.push({t:bucket});direct.at(-1)[id]=n;
+if(direct.length>2880)direct.shift()}function receive(topic,bytes,packet){
+ const now=Date.now(),saved=!!packet.retain;
+ if(topic==='BSB-LAN/status'){
+ const status=bytes.toString().trim().toLowerCase();
+ if(status==='offline'){online=false;sessionStart=now+1;values.delete('dt')}
+ if(status==='online')online=true;
+ render();return
+ }
+ const match=/^BSB-LAN\/0\/\d+\/(\d+)\/status$/.exec(topic);
+ if(!match||bytes.length>8192)return;
+ const id=Number(match[1]);if(!defs.has(id))return;
+ let v;try{v=JSON.parse(bytes.toString())?.['BSB-LAN-Fulnek']}catch{return}
+ if(!v||String(v.device)!=='0'||String(v.parameter)!==match[1])return;
+ const unit=defs.get(id)[2],raw=String(v.value).trim().replace(',','.'),u=String(v.unit??'').trim();
+ let n=Number(raw);
+ if(unit==='kWh'&&u==='Wh')n/=1000;
+ if(unit==='h'&&u==='s')n/=3600;
+ const compatible=u===unit||['kód','stav','×'].includes(unit)||(unit==='h'&&u==='s')||(unit==='kWh'&&u==='Wh')||(unit==='°C'&&u==='℃');
+ if(String(v.error)!=='0'||!/^[-+]?\d+(?:\.\d+)?$/.test(raw)||!Number.isFinite(n)||!compatible||
+ (unit==='°C'&&(n<(id===8700?-90:-50)||n>150))||(unit!=='°C'&&n<0)||(unit==='%'&&n>100)){
+ values.delete(id)
+ }else{
+ values.set(id,{n,t:now,saved,desc:typeof v.desc==='string'?v.desc.slice(0,120):''});
+ if(!saved){
+ last=now;online=true;
+ if(!['kód','stav'].includes(unit))record(id,n,now)
+ }
+ }
+ if(id===8310||id===8314){
+ const a=values.get(8310),b=values.get(8314);
+ values.delete('dt');
+ if(a&&b&&!a.saved&&!b.saved&&Math.min(a.t,b.t)>=sessionStart&&Math.abs(a.t-b.t)<=15000){
+ const delta=a.n-b.n;
+ values.set('dt',{n:delta,t:now,first:Math.min(a.t,b.t)});record('dt',delta,now)
+ }
+ }
+ render()
+}
+function stop(message=''){
+ const old=client;client=null;subscribed=false;online=null;sessionStart=Date.now()+1;
+ if(old){old.end(true);old.options.password=undefined;old.options.username=undefined}
+ by('heatError').textContent=message;sessionStart=0;syncLive();render()
+}
+function start(event){
+ event.preventDefault();event.stopPropagation();
+ if(client||!H30.profile.owner)return;
+ const username=by('heatUser').value.trim(),password=by('heatPassword').value;
+ if(!username||!password)return;
+ by('heatPassword').value='';by('heatError').textContent='';
+ try{
+ const c=client=window.mqtt.connect(broker,{username,password,protocolVersion:4,clean:true,keepalive:35,reconnectPeriod:5000,connectTimeout:12000,resubscribe:false,clientId:'ndf_'+crypto.randomUUID().slice(0,16)});
+ c.on('connect',()=>{
+ if(client!==c)return;
+ sessionStart=Date.now();last=0;values.clear();online=null;
+ c.subscribe('BSB-LAN/#',{qos:0},(err,granted)=>{
+ if(client!==c||!c.connected)return;
+ if(err||!(granted?.[0]?.qos<128))return stop('Odběr témat nebyl potvrzen. Zkontrolujte oprávnění účtu.');
+ subscribed=true;by('heatError').textContent='';render()
+ })
+ });
+ c.on('error',e=>{
+ if(client!==c)return;
+ if([4,5,134,135].includes(e.code))stop('Přihlášení bylo odmítnuto. Zkontrolujte účet a heslo.');
+ else by('heatError').textContent='Spojení se nezdařilo. Zkouším znovu…'
+ });
+ c.on('close',()=>{if(client===c){subscribed=false;online=null;values.delete('dt');render()}});
+ c.on('message',(topic,data,packet)=>{if(client===c)receive(topic,data,packet)});
+ render()
+ }catch{stop('Spojení se nepodařilo spustit. Zkontrolujte načtení aplikace přes HTTPS.')}
+}
+window.outdoor34=()=>{const v=values.get(8700);return client&&subscribed&&online!==false&&v&&!v.saved&&v.t>=sessionStart?{t:v.t,n:v.n}:null};
+window.showHeating=()=>{
+ if(ready){render();syncLive();graph();return}
+ root.innerHTML='<section class="heatHead"><small>Vytápění · BRÖTJE EcoTherm Plus WGB-K 20 H</small><h2>Plynový kotel</h2><div class="heatRow"><span class="badge" role="status" id="heatState"></span></div><p id="heatTime"></p><small>Pouze čtení · BSB-LAN → EMQX → databáze domu</small></section>'+
+ '<section><div class="heatRow"><h3>Historie měření</h3><select aria-label="Období" id="heatSpan"><option value="1">1 hodina</option><option value="24">24 hodin</option><option value="168">7 dní</option><option value="720">Měsíc · 30 dní</option><option value="8760">Rok · 365 dní</option></select></div><select aria-label="Veličina" id="heatSeries">'+groups.map(([group,rows])=>'<optgroup label="'+group+'">'+rows.filter(r=>!['stav','kód'].includes(r[2])).map(([id,name])=>'<option value="'+id+'" '+(id===8700?'selected':'')+'>'+name+'</option>').join('')+'</optgroup>').join('')+'</select><canvas hidden id="heatPlot"></canvas><p id="heatSummary"></p><small id="heatDB">Historie z centrální databáze.</small></section>'+
+ '<small>Po 90 s bez nové hodnoty je údaj zastaralý. Zprávy uložené na serveru nemají čas měření. Do grafu vstupují jen živé vzorky.</small>'+
+ groups.map(([name,rows])=>'<h3 class="hgroup">'+name+'</h3><div class="meters">'+rows.map(([id,title,unit,style])=>'<div class="meter '+(style||'')+'"><span>'+title+'</span><strong id="hv'+id+'"></strong><small id="hm'+id+'"></small></div>').join('')+'</div>').join('')+
+ '<p><small>ΔT vyžaduje dvě živé teploty přijaté do 15 s od sebe. Čítače modulu jsou oddělené od celoživotních údajů kotle.</small></p><a href="kotel/index.html">Otevřít původní deník kotle</a>';
+
+ ready=true;
+ if(H30.profile.owner){
+ const panel=document.createElement('details');panel.innerHTML='<summary>Přímé čtení MQTT · záložní připojení</summary><p>Pro diagnostiku správce. Přímé vzorky této relace doplní graf dočasně.</p><form id="heatLogin"><label>Účet MQTT<input id="heatUser" autocomplete="username" autocapitalize="none" spellcheck="false" required></label><label>Heslo MQTT<input id="heatPassword" type="password" autocomplete="current-password" required></label><button>Připojit</button></form><p id="heatError" role="alert"></p><button hidden id="heatStop">Odpojit přímé čtení</button>';root.querySelector('section').append(panel);by('heatLogin').onsubmit=start;by('heatStop').onclick=()=>stop()
+ }
+ if(!H30.profile.owner){
+ root.querySelector('a').remove();
+ if(!H30.profile.rights.includes('history'))by('heatSeries').closest('section').hidden=true
+ }
+ by('heatSpan').onchange=by('heatSeries').onchange=graph;
+ window.addEventListener('resize',()=>{clearTimeout(paintTimer);paintTimer=setTimeout(graph,400)});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncLive();graph()}});
+ setInterval(render,3000);setInterval(()=>{if(!document.hidden)syncLive()},30000);setInterval(()=>{if(!document.hidden)graph()},60000);
+ render();syncLive();graph()
+}
+})();
