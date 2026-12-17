@@ -115,6 +115,26 @@ if('IntersectionObserver' in window)new IntersectionObserver(items=>{inView=item
 function frame(t){if(paused)return;if(inView&&!document.hidden&&t-previousPaint>=33){previousPaint=t;draw(t)}requestAnimationFrame(frame)}
 try{const c=JSON.parse(localStorage.getItem('fulnek-weather-v1'));if(c?.data?.current){data=c.data;received=c.received;stale=true;render()}}catch{}render();update();setInterval(update,600000);setInterval(()=>{if(mode==='live'&&!offset)render()},60000);if(!paused)requestAnimationFrame(frame);
 
+// Outdoor sensor 8700: authenticated central readings, never model temperature in live house view.
+let boilerOutdoor=null, outdoorBusy=false;
+function paintBoilerOutdoor(){
+ if(mode!=='live'||offset)return;
+ const v=boilerOutdoor, valid=v&&Number.isFinite(v.n)&&Number.isFinite(v.t);
+ const label=valid?v.n.toLocaleString('cs-CZ',{maximumFractionDigits:1})+' °C':'— °C';
+ const detail=valid?'Venkovní čidlo kotle · '+(Date.now()-v.t>=90000?'neaktuální · ':'')+new Date(v.t).toLocaleString('cs-CZ'):'Venkovní čidlo kotle · měření nedostupné';
+ for(const id of ['temp','overlayTemp']){const el=$(id);el.textContent=label;el.title=detail}
+ const el=$('overlayDesc');el.textContent=detail;
+}
+async function refreshBoilerOutdoor(){
+ if(outdoorBusy)return;outdoorBusy=true;
+ try{const h=window.parent.H30;if(!h?.profile||( !h.profile.owner&&!h.profile.rights?.includes('heat'))){boilerOutdoor=null;return}
+ const rows=await h.rpc('live'),v=rows?.['8700'];
+ if(Array.isArray(v)&&Number.isFinite(v[0])&&Number.isFinite(v[1])&&v[1]>=-90&&v[1]<=100)boilerOutdoor={t:v[0],n:v[1]};
+ }catch{}finally{outdoorBusy=false;paintBoilerOutdoor()}
+}
+const originalWeatherRender=render;
+render=function(){originalWeatherRender();paintBoilerOutdoor()};
+paintBoilerOutdoor();void refreshBoilerOutdoor();setInterval(refreshBoilerOutdoor,30000);
 function reportHeight(){if(window.parent!==window)window.parent.postMessage({type:'ndf-weather-height',height:Math.ceil(document.querySelector('main').getBoundingClientRect().height+12)},location.origin);}
 if('ResizeObserver'in window)new ResizeObserver(reportHeight).observe(document.querySelector('main'));
 window.addEventListener('load',reportHeight);
