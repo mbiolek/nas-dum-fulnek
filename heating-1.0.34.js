@@ -162,6 +162,44 @@ function start(event){
  }catch{stop('Spojení se nepodařilo spustit. Zkontrolujte načtení aplikace přes HTTPS.')}
 }
 window.outdoor34=()=>{const v=values.get(8700);return client&&subscribed&&online!==false&&v&&!v.saved&&v.t>=sessionStart?{t:v.t,n:v.n}:null};
+function gasArchive(){
+ if(!H30.profile.owner&&!['energy','history','heat'].every(k=>H30.profile.rights.includes(k)))return;
+ const panel=document.createElement('details');panel.innerHTML='<summary>Odečty plynu a náklady</summary><p>Odhad kotle v kWh a hlavní plynoměr v m³. Pomlčka znamená chybějící odečet.</p><div style="overflow:auto"><table style="text-align:right;width:100%;border-spacing:10px"><thead><tr><th>Datum</th><th>Topení</th><th>TV</th><th>Celkem</th><th>m³</th><th>Zdroj</th></tr></thead><tbody></tbody></table></div><p>Vyberte dva odečty. Cena zahrnuje jen spotřebu bez stálého platu. Převodní koeficient najdete na vyúčtování.</p><div class="heatRow"><label>Od <select></select></label><label>Do <select></select></label></div><div class="heatRow"><label>Kč/kWh <input type="text" inputmode="decimal" size="8"></label><label>kWh/m³ <input type="text" inputmode="decimal" size="8"></label></div><p role="status"></p>';
+ root.append(panel);let status=panel.querySelector('[role=status]'),busy=false;
+ panel.ontoggle=async()=>{
+ if(!panel.open||busy)return;busy=true;status.textContent='Načítám odečty…';
+ try{
+ const rows=await H30.rpc('gas_archive'),[a,b]=panel.querySelectorAll('select'),[price,coef]=panel.querySelectorAll('input');
+ const out=n=>Number.isFinite(n)?n.toLocaleString('cs-CZ',{maximumFractionDigits:3}):'—';
+ let options=[];
+ for(let original of rows){const r={...original};for(const k of ['heat','water','total','meter'])if(typeof r[k]==='string'&&r[k].trim())r[k]=Number(r[k]);
+ const tr=panel.querySelector('tbody').insertRow(),date=r.d.split('-').reverse().join('.')+(r.t?' '+r.t:'');
+ for(let s of [date,out(r.heat),out(r.water),out(r.total),out(r.meter),r.source])tr.insertCell().textContent=s;
+ if(Number.isFinite(r.total)){for(let sel of [a,b])sel.add(new Option(date,String(options.length)));options.push(r)}
+ }
+ if(options.length<2){status.textContent='Chybí dvojice odečtů.';return}
+ a.value=String(Math.max(0,options.findIndex(r=>Number.isFinite(r.meter))));b.value=String(options.length-1);
+ const positive=e=>{let s=e.value.trim().replace(',','.');return /^\d+(\.\d+)?$/.test(s)&&Number(s)>0?Number(s):null};
+ function calc(){
+ const x=options[a.value],y=options[b.value],rate=positive(price),factor=positive(coef);
+ if(+a.value>=+b.value||y.total<x.total){status.textContent='Vyberte postupně dva odečty bez resetu.';return}
+ let diff=k=>Number.isFinite(x[k])&&Number.isFinite(y[k])&&y[k]>=x[k]?y[k]-x[k]:null;
+ const cost=n=>out(n)+' kWh'+(rate&&n!==null?' ('+fmt(rate*n)+' Kč)':'');
+ let m=diff('meter'),total=diff('total'),lines=['Celkem '+cost(total),'Vytápění '+cost(diff('heat')),'TV '+cost(diff('water'))];
+ if(m!==null){lines.push('Plynoměr '+out(m)+' m³');if(factor)lines.push('Rozdíl kotel − plynoměr '+out(total-m*factor)+' kWh')}
+ if(x.source.includes('ověřit')||y.source.includes('ověřit'))lines.push('Předběžné porovnání, viz zdroj odečtu');
+ if(x.t&&y.t&&x.d.slice(0,7)===y.d.slice(0,7)){
+ const ms=r=>Date.parse(r.d+'T'+r.t+'Z'),days=(ms(y)-ms(x))/86400000;
+ if(days>=1&&rate)lines.push('Průměr za 24 h '+fmt(total*rate/days)+' Kč');
+ }
+ if(rate&&x.d.slice(0,7)===y.d.slice(0,7))lines.push('V měsíci '+x.d.slice(0,7)+' je započten jen vybraný úsek');
+ lines.push('Celé dny a měsíce bez hraničních odečtů nelze vyčíslit.');
+ status.textContent=lines.join(' · ')
+ }
+ panel.oninput=calc;calc()
+ }catch{status.textContent='Historie není dostupná.';busy=false}
+ }
+}
 window.showHeating=()=>{
  if(ready){render();syncLive();graph();return}
  root.innerHTML='<section class="heatHead"><small>Vytápění · BRÖTJE EcoTherm Plus WGB-K 20 H</small><h2>Plynový kotel</h2><div class="heatRow"><span class="badge" role="status" id="heatState"></span></div><p id="heatTime"></p><small>Pouze čtení · BSB-LAN → EMQX → databáze domu</small></section>'+
@@ -170,7 +208,7 @@ window.showHeating=()=>{
  groups.map(([name,rows])=>'<h3 class="hgroup">'+name+'</h3><div class="meters">'+rows.map(([id,title,unit,style])=>'<div class="meter '+(style||'')+'"><span>'+title+'</span><strong id="hv'+id+'"></strong><small id="hm'+id+'"></small></div>').join('')+'</div>').join('')+
  '<p><small>ΔT vyžaduje dvě živé teploty přijaté do 15 s od sebe. Čítače modulu jsou oddělené od celoživotních údajů kotle.</small></p><a href="kotel/index.html">Otevřít původní deník kotle</a>';
 
- ready=true;
+ ready=true;gasArchive();
  if(H30.profile.owner){
  const panel=document.createElement('details');panel.innerHTML='<summary>Přímé čtení MQTT · záložní připojení</summary><p>Pro diagnostiku správce. Přímé vzorky této relace doplní graf dočasně.</p><form id="heatLogin"><label>Účet MQTT<input id="heatUser" autocomplete="username" autocapitalize="none" spellcheck="false" required></label><label>Heslo MQTT<input id="heatPassword" type="password" autocomplete="current-password" required></label><button>Připojit</button></form><p id="heatError" role="alert"></p><button hidden id="heatStop">Odpojit přímé čtení</button>';root.querySelector('section').append(panel);by('heatLogin').onsubmit=start;by('heatStop').onclick=()=>stop()
  }
