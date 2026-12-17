@@ -36,6 +36,7 @@ async function graph(){
  if(root.hidden||!ready||(!H30.profile.owner&&!H30.profile.rights.includes('history')))return;
  const seq=++chartSeq,id=by('heatSeries').value,hours=Number(by('heatSpan').value),span=hours*3600000,now=Date.now();
  let pts;const canvas=by('heatPlot'),note=by('heatSummary');
+ if(id==='combined'){await combinedGraph(seq,hours,now,span,canvas,note);return}
  try{
  const data=await H30.rpc('graph',{hours,metric:id});
  pts=data.points.map(([t,v])=>({t,[id]:v}));
@@ -64,6 +65,11 @@ async function graph(){
  pts.forEach((p,i)=>{if(!i||p.t-pts[i-1].t>gap)ctx.moveTo(x(p.t),y(p[id]));else ctx.lineTo(x(p.t),y(p[id]))});ctx.stroke();
  pts.forEach((p,i)=>{if(i===pts.length-1||!i||p.t-pts[i-1].t>gap){ctx.beginPath();ctx.arc(x(p.t),y(p[id]),3,0,Math.PI*2);ctx.fill()}});
 }
+async function combinedGraph(seq,hours,now,span,canvas,note){
+ const series=[['8310','Teplota kotle','#e85b49'],['8314','Zpátečka','#428bd5'],['dt','ΔT','#d9a83b']];
+ try{const rows=await Promise.all(series.map(async ([metric])=>(await H30.rpc('graph',{hours,metric})).points.filter(p=>Number.isFinite(p[0])&&Number.isFinite(p[1]))));if(seq!==chartSeq||root.hidden)return;
+ const all=rows.flat();canvas.hidden=!all.length;if(!all.length){note.textContent='Pro zvolené období nejsou dostupná měření.';return}const w=canvas.clientWidth,h=240,d=Math.min(devicePixelRatio||1,2);if(w<80)return;canvas.width=w*d;canvas.height=h*d;const c=canvas.getContext('2d');c.scale(d,d);const lo=Math.min(0,...all.map(p=>p[1])),hi=Math.max(lo+1,...all.map(p=>p[1]))+2;const x=t=>42+(t-now+span)/span*(w-52),y=v=>190-(v-lo)/(hi-lo)*165;const gap=hours===1?90000:hours===24?600000:hours===168?3600000:hours===720?7200000:172800000;c.font='12px system-ui';c.fillStyle=getComputedStyle(root).color;c.strokeStyle='#80949a';for(let i=0;i<5;i++){const v=lo+(hi-lo)*i/4;c.fillText(fmt(v),0,y(v));c.beginPath();c.moveTo(42,y(v));c.lineTo(w-10,y(v));c.stroke()}c.save();c.beginPath();c.rect(42,20,w-52,175);c.clip();rows.forEach((ps,j)=>{c.strokeStyle=c.fillStyle=series[j][2];c.lineWidth=2.5;c.beginPath();ps.forEach(([t,v],i)=>{if(!i||t-ps[i-1][0]>gap)c.moveTo(x(t),y(v));else c.lineTo(x(t),y(v))});c.stroke();ps.forEach(([t,v],i)=>{if(!i||i===ps.length-1||t-ps[i-1][0]>gap){c.beginPath();c.arc(x(t),y(v),2.5,0,Math.PI*2);c.fill()}})});c.restore();c.fillStyle=getComputedStyle(root).color;c.fillText(new Date(now-span).toLocaleString('cs-CZ'),42,215);c.textAlign='right';c.fillText(new Date(now).toLocaleTimeString('cs-CZ'),w-10,235);note.textContent=series.map((a,i)=>a[1]+': '+(rows[i].length?fmt(rows[i].at(-1)[1])+(i===2?' K':' °C'):'—')).join(' · ');by('heatDB').textContent='Červená: kotel · modrá: zpátečka · zlatá: ΔT. Centrální historie, společná číselná stupnice °C/K.';
+ }catch{if(seq===chartSeq){canvas.hidden=true;note.textContent='Společný graf nelze načíst.'}}}
 async function legacy(start,end,id){
  if(!indexedDB.databases||!(await indexedDB.databases()).some(x=>x.name==='nas-dum-fulnek-boiler-1'))return [];
  return new Promise((ok,no)=>{const r=indexedDB.open('nas-dum-fulnek-boiler-1');r.onerror=no;r.onsuccess=()=>{const db=r.result;if(!db.objectStoreNames.contains('samples')){db.close();return ok([])}const q=db.transaction('samples').objectStore('samples').getAll(IDBKeyRange.bound(start,end));q.onsuccess=()=>ok(q.result.map(p=>p.sealed?JSON.parse(homeVault.unseal("reading"+p.t,p.sealed)):p).filter(p=>Number.isFinite(p[id])));q.onerror=no;db.close()}})
@@ -81,6 +87,7 @@ function render(){
  const show=v=>v?fmt(v.n)+' °C':'—';
  by('heatFlow').textContent=show(a);by('heatReturn').textContent=show(b);
  by('heatBurn').textContent=burn?(burn.desc||'Kód '+burn.n):'Neznámý stav';
+ by('heatFlameIcon').classList.toggle('ndf-active',!!burn&&/provozu|zap/i.test(burn.desc||'')&& !/mimo|vyp/i.test(burn.desc||''));by('heatPumpIcon').classList.toggle('ndf-active',!!pump&&pump.n===1);
  by('heatPump').textContent=pump?(pump.n===1?'Zapnuto':pump.n===0?'Vypnuto':'Kód '+pump.n):'Neznámý stav';
  by('heatCond').textContent=b?(b.n<55?'Zpátečka pod 55 °C · příznivé podmínky pro kondenzaci':'Zpátečka ≥ 55 °C · méně příznivé podmínky'):'Podmínky kondenzace nelze posoudit';
  for(const [id,title,unit] of list){
@@ -203,6 +210,7 @@ function gasArchive(){
  if(days>=1&&rate)lines.push('Průměr za 24 h '+fmt(total*rate/days)+' Kč');
  }
  if(rate&&x.d.slice(0,7)===y.d.slice(0,7))lines.push('V měsíci '+x.d.slice(0,7)+' je započten jen vybraný úsek');
+ if(total>0){const heat=diff('heat'),water=diff('water');if(heat!==null&&water!==null&&Math.abs(heat+water-total)<=2)lines.push('Podíl vytápění '+fmt(100*heat/total)+' % · TV '+fmt(100*water/total)+' %');}
  lines.push('Celé dny a měsíce bez hraničních odečtů nelze vyčíslit.');
  status.textContent=lines.join(' · ')
  }
@@ -213,13 +221,14 @@ function gasArchive(){
 window.showHeating=()=>{
  if(ready){render();syncLive();graph();return}
  root.innerHTML='<section class="heatHead"><small>Vytápění · BRÖTJE EcoTherm Plus WGB-K 20 H</small><h2>Plynový kotel</h2><div class="heatRow"><span class="badge" role="status" id="heatState"></span></div><p id="heatTime"></p><small>Pouze čtení · BSB-LAN → EMQX → databáze domu</small></section>'+
- '<section><h3>Schéma kotle</h3><div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:center;text-align:center"><div style="border:3px solid #d65340;border-radius:12px;padding:12px;flex:1;min-width:100px">Teplota kotle →<br><strong id="heatFlow">—</strong></div><div style="border:2px solid currentColor;border-radius:16px;padding:16px;flex:1;min-width:120px"><strong>BRÖTJE</strong><br>Hořák: <span id="heatBurn">—</span><br>Čerpadlo: <span id="heatPump">—</span></div><div style="border:3px solid #428bd5;border-radius:12px;padding:12px;flex:1;min-width:100px">← Zpátečka<br><strong id="heatReturn">—</strong></div></div><p id="heatCond"></p><small>Orientační posouzení podle teploty zpátečky, nikoli měření účinnosti.</small></section>'+
- '<section><div class="heatRow"><h3>Historie měření</h3><select aria-label="Období" id="heatSpan"><option value="1">1 hodina</option><option value="24">24 hodin</option><option value="168">7 dní</option><option value="720">Měsíc · 30 dní</option><option value="8760">Rok · 365 dní</option></select></div><select aria-label="Veličina" id="heatSeries">'+groups.map(([group,rows])=>'<optgroup label="'+group+'">'+rows.filter(r=>!['stav','kód'].includes(r[2])).map(([id,name])=>'<option value="'+id+'" '+(id===8700?'selected':'')+'>'+name+'</option>').join('')+'</optgroup>').join('')+'</select><canvas hidden id="heatPlot"></canvas><p id="heatSummary"></p><small id="heatDB">Historie z centrální databáze.</small></section>'+
+ '<section><h3>Schéma kotle</h3><div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:center;text-align:center"><div style="border:3px solid #d65340;border-radius:12px;padding:12px;flex:1;min-width:100px">Teplota kotle →<br><strong id="heatFlow">—</strong></div><div style="border:2px solid currentColor;border-radius:16px;padding:16px;flex:1;min-width:120px"><strong>BRÖTJE</strong><br><span id="heatFlameIcon" class="ndf-flame" aria-hidden="true">♨</span> Hořák: <span id="heatBurn">—</span><br><span id="heatPumpIcon" class="ndf-pump" aria-hidden="true">✣</span> Čerpadlo: <span id="heatPump">—</span></div><div style="border:3px solid #428bd5;border-radius:12px;padding:12px;flex:1;min-width:100px">← Zpátečka<br><strong id="heatReturn">—</strong></div></div><p id="heatCond"></p><small>Orientační posouzení podle teploty zpátečky, nikoli měření účinnosti.</small></section>'+
+ '<section><div class="heatRow"><h3>Historie měření</h3><select aria-label="Období" id="heatSpan"><option value="1">1 hodina</option><option value="24">24 hodin</option><option value="168">7 dní</option><option value="720">Měsíc · 30 dní</option><option value="8760">Rok · 365 dní</option></select></div><select aria-label="Veličina" id="heatSeries"><option value="combined">Kotel + zpátečka + ΔT</option>'+groups.map(([group,rows])=>'<optgroup label="'+group+'">'+rows.filter(r=>!['stav','kód'].includes(r[2])).map(([id,name])=>'<option value="'+id+'" '+(id===8700?'selected':'')+'>'+name+'</option>').join('')+'</optgroup>').join('')+'</select><canvas hidden id="heatPlot"></canvas><p id="heatSummary"></p><small id="heatDB">Historie z centrální databáze.</small></section>'+
  '<small>Živé hodnoty: limit 90 s. Parametry přenášené po 10 minutách: limit 12 min. Zprávy uložené na serveru nemají čas měření. Do grafu vstupují jen živé vzorky.</small>'+
  groups.map(([name,rows])=>'<h3 class="hgroup">'+name+'</h3><div class="meters">'+rows.map(([id,title,unit,style])=>'<div class="meter '+(style||'')+'"><span>'+title+'</span><strong id="hv'+id+'"></strong><small id="hm'+id+'"></small></div>').join('')+'</div>').join('')+
  '<p><small>ΔT vyžaduje dvě živé teploty přijaté do 15 s od sebe. Čítače modulu jsou oddělené od celoživotních údajů kotle.</small></p><a href="kotel/index.html">Otevřít původní deník kotle</a>';
 
  ready=true;gasArchive();
+ const style=document.createElement('style');style.textContent='.ndf-flame,.ndf-pump{display:inline-block;opacity:.35}.ndf-flame.ndf-active{color:#ef7840;opacity:1;animation:ndfFlame .7s ease-in-out infinite alternate}.ndf-pump.ndf-active{color:#428bd5;opacity:1;animation:ndfSpin 1.4s linear infinite}@keyframes ndfFlame{to{transform:scale(1.25);filter:brightness(1.4)}}@keyframes ndfSpin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.ndf-active{animation:none!important}}';root.append(style);
  if(H30.profile.owner){
  const panel=document.createElement('details');panel.innerHTML='<summary>Přímé čtení MQTT · záložní připojení</summary><p>Pro diagnostiku správce. Přímé vzorky této relace doplní graf dočasně.</p><form id="heatLogin"><label>Účet MQTT<input id="heatUser" autocomplete="username" autocapitalize="none" spellcheck="false" required></label><label>Heslo MQTT<input id="heatPassword" type="password" autocomplete="current-password" required></label><button>Připojit</button></form><p id="heatError" role="alert"></p><button hidden id="heatStop">Odpojit přímé čtení</button>';root.querySelector('section').append(panel);by('heatLogin').onsubmit=start;by('heatStop').onclick=()=>stop()
  }
