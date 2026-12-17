@@ -1,1 +1,28 @@
-const CACHE='nas-dum-1.0.30',FILES=['./','./index.html','./style-1.0.13.css','./app-1.0.30.js','./heating-1.0.30.js','./heating-1.0.29.css','./vendor/supa-2.120.1.js','./cipher30.js','./house30.css','./gate30.js','./vendor/mqtt-5.18.0.min.js','./kotel/diary30.js','./weather-1.0.26.html','./energy-art-water-1.0.27.js','./energy-art-electric-1.0.27.js','./energy-art-gas-1.0.27.js','./energy-tanks-1.0.28.js','./energy-tanks-1.0.27.css','./compare-1.0.15.js','./gas-forecast-1.0.14.js','./quarter-1.0.11.js','./manifest.webmanifest?v=1.0.13','./icon-house-v12-192.png','./icon-house-v12-512.png','./temperature-1.0.17.js','./kotel/index.html','./kotel/backup30.js'];self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(url=>new Request(url,{cache:'reload'})))).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE&&k.startsWith('nas-dum-')).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==self.location.origin||!e.request.url.startsWith(self.registration.scope))return;const u=new URL(e.request.url);if(e.request.mode==='navigate'){e.respondWith(fetch(e.request,{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r}).catch(async()=>await caches.match(e.request,{ignoreSearch:true})||await caches.match(new URL('./index.html',self.registration.scope).href)));return}e.respondWith(caches.open(CACHE).then(async c=>await c.match(e.request)||fetch(e.request)))})
+const CACHE='nas-dum-1.0.31',FILES=['./','./index.html','./style-1.0.13.css','./app-1.0.31.js','./heating-1.0.30.js','./heating-1.0.29.css','./vendor/supa-2.120.1.js','./cipher30.js','./house30.css','./gate31.js','./vendor/mqtt-5.18.0.min.js','./kotel/diary30.js','./weather-1.0.31.html','./energy-art-water-1.0.27.js','./energy-art-electric-1.0.27.js','./energy-art-gas-1.0.27.js','./energy-tanks-1.0.31.js','./energy-tanks-1.0.27.css','./compare-1.0.15.js','./gas-forecast-1.0.14.js','./quarter-1.0.11.js','./manifest.webmanifest?v=1.0.13','./icon-house-v12-192.png','./icon-house-v12-512.png','./temperature-1.0.17.js','./kotel/index.html','./kotel/backup30.js'];
+const scope=self.registration.scope;
+const paths=new Set(FILES.map(url=>new URL(url,scope).href));
+self.addEventListener('install',e=>e.waitUntil((async()=>{
+ const c=await caches.open(CACHE);
+ await c.addAll(FILES.map(url=>new Request(new URL(url,scope),{cache:'reload'})));
+ await self.skipWaiting()
+})()));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+ for(const key of await caches.keys())if(/^nas-dum-1\.0\.\d+$/.test(key)&&key!==CACHE)await caches.delete(key);
+ await self.clients.claim()
+})()));
+self.addEventListener('fetch',e=>{
+ const r=e.request;
+ if(r.method!=='GET'||!r.url.startsWith(scope))return;
+ const u=new URL(r.url);
+ if(r.mode==='navigate'){
+ e.respondWith((async()=>{
+ const c=await caches.open(CACHE);
+ const diary=u.pathname.endsWith('/kotel/')||u.pathname.endsWith('/kotel/index.html');
+ const fallback=diary?'kotel/index.html':u.pathname.endsWith('weather-1.0.31.html')?'weather-1.0.31.html':'index.html';
+ try{const response=await fetch(r,{cache:'no-store'});if(response.ok)return response;return await c.match(new URL(fallback,scope).href)||response}
+ catch{return await c.match(new URL(fallback,scope).href)||Response.error()}
+ })());return}
+ if(!paths.has(r.url))return;
+ e.respondWith((async()=>{const cache=await caches.open(CACHE);const hit=await cache.match(r);if(hit)return hit;
+ const resp=await fetch(r,{cache:'reload'});if(resp.ok&&resp.type==='basic')await cache.put(r,resp.clone()).catch(()=>{});return resp})())
+});
