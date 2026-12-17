@@ -76,7 +76,7 @@ function settings33(email){
  const head=node('div',panel,null,'prefsTop');
  node('h2',head,'Nastavení');button(head,'Zavřít',()=>toggle(false));
  const account=node('div',panel,null,'account33');
- node('strong',account,email);node('small',account,(profile.owner?'Hlavní správce':'Člen domácnosti')+' · Verze 1.0.34');
+ node('strong',account,email);node('small',account,(profile.owner?'Hlavní správce':'Člen domácnosti')+' · Verze 1.0.34 · revize 4');
  const info=install.nextElementSibling;panel.append(install);if(info?.classList.contains('installed33'))panel.append(info);
  if(profile.owner){
   const grid=node('div',panel,null,'actions33');
