@@ -1,4 +1,4 @@
-const CACHE='nas-dum-1.0.34-r3',FILES=['./','./index.html','./style-1.0.13.css','./app-1.0.34.js','./heating-1.0.34.js','./heating-1.0.29.css','./vendor/supa-2.120.1.js','./cipher30.js','./house33.css','./gate34.js','./install33.js','./vendor/mqtt-5.18.0.min.js','./kotel/diary30.js','./weather-1.0.34.html','./energy-art-water-1.0.27.js','./energy-art-electric-1.0.27.js','./energy-art-gas-1.0.27.js','./energy-tanks-1.0.31.js','./energy-tanks-1.0.27.css','./compare-1.0.15.js','./gas-forecast-1.0.14.js','./quarter-1.0.11.js','./manifest.webmanifest?v=1.0.13','./icon-house-v12-192.png','./icon-house-v12-512.png','./temperature-1.0.17.js','./kotel/index.html','./kotel/backup30.js'];
+const CACHE='nas-dum-1.0.34-r4',FILES=['./','./index.html','./style-1.0.13.css','./app-1.0.34.js','./heating-1.0.34.js','./heating-1.0.29.css','./vendor/supa-2.120.1.js','./cipher30.js','./house33.css','./gate34.js','./install33.js','./vendor/mqtt-5.18.0.min.js','./kotel/diary30.js','./weather-1.0.34.html','./energy-art-water-1.0.27.js','./energy-art-electric-1.0.27.js','./energy-art-gas-1.0.27.js','./energy-tanks-1.0.31.js','./energy-tanks-1.0.27.css','./compare-1.0.15.js','./gas-forecast-1.0.14.js','./quarter-1.0.11.js','./manifest.webmanifest?v=1.0.13','./icon-house-v12-192.png','./icon-house-v12-512.png','./temperature-1.0.17.js','./kotel/index.html','./kotel/backup30.js'];
 const scope=self.registration.scope;
 const paths=new Set(FILES.map(url=>new URL(url,scope).href));
 self.addEventListener('install',e=>e.waitUntil((async()=>{
@@ -7,7 +7,7 @@ self.addEventListener('install',e=>e.waitUntil((async()=>{
  await self.skipWaiting()
 })()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
- for(const key of await caches.keys())if(/^nas-dum-1\.0\.\d+(-outdoor8700|-r[23])?$/.test(key)&&key!==CACHE)await caches.delete(key);
+ for(const key of await caches.keys())if(/^nas-dum-1\.0\.\d+(-outdoor8700|-r[234])?$/.test(key)&&key!==CACHE)await caches.delete(key);
  await self.clients.claim()
 })()));
 self.addEventListener('fetch',e=>{
