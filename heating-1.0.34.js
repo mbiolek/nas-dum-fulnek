@@ -4,7 +4,7 @@ const by=id=>document.getElementById(id),root=by('heatingPanel');
 const groups=[
  ['Topná voda',[[8310,'Výstup kotle','°C','hot'],[8314,'Zpátečka','°C','cold'],['dt','Rozdíl ΔT','K'],[8311,'Cíl kotle','°C'],[8743,'Náběh okruhu 1','°C'],[8744,'Cíl okruhu 1','°C'],[8830,'Teplá užitková voda','°C'],[8831,'Cíl TUV','°C']]],
  ['Dům a okolí',[[8700,'Venkovní teplota','°C'],[8740,'Pokojová teplota','°C'],[8741,'Požadovaná pokojová','°C'],[710,'Nastavení komfortu','°C']]],
- ['Provoz kotle',[[8005,'Stav kotle','stav'],[8009,'Hořák','stav'],[8326,'Modulace','%'],[8304,'Čerpadlo kotle','stav'],[8308,'Výkon čerpadla Q1','%'],[8820,'Čerpadlo TUV','stav'],[8730,'Čerpadlo okruhu 1','stav'],[8000,'Topný okruh 1','stav'],[8330,'Provoz hořáku','h'],[8331,'Starty hořáku','×'],[8003,'Ohřev TUV','stav']]],
+ ['Provoz kotle',[[8005,'Stav kotle','stav'],[8009,'Hořák','stav'],[8326,'Modulace','%'],[8304,'Čerpadlo kotle','stav'],[8308,'Otáčky čerpadla Q1','%'],[8820,'Čerpadlo TUV','stav'],[8730,'Čerpadlo okruhu 1','stav'],[8000,'Topný okruh 1','stav'],[8330,'Provoz hořáku','h'],[8331,'Starty hořáku','×'],[8003,'Ohřev TUV','stav']]],
  ['Odhad energie plynu od resetu čítačů',[[8380,'Celkem','kWh'],[8378,'Vytápění','kWh'],[8379,'Ohřev vody','kWh']]],
  ['Poruchy a údržba',[[10196,'Hlášení regulátoru','kód','wide'],[10199,'Údržba','kód','wide'],[6700,'Porucha kotle','kód'],[10198,'Rozšířený kód','kód'],[10197,'Priorita','kód'],[7044,'Interval údržby','kód'],[7045,'Od údržby','kód']]],
  ['Čítače Olimexu od spuštění',[[20000,'Běh hořáku','s'],[20001,'Starty hořáku','×'],[20004,'Ohřev TUV','s'],[20005,'Cykly TUV','×']]]
