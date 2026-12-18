@@ -1,4 +1,4 @@
-const CACHE='nas-dum-1.0.45',FILES=['./','./index.html','./style-1.0.13.css','./app-1.0.45.js','./heating-1.0.35.js','./heating-1.0.29.css','./vendor/supa-2.120.1.js','./cipher30.js','./house33.css','./overview-1.0.45.css','./gate45.js','./install33.js','./vendor/mqtt-5.18.0.min.js','./kotel/diary30.js','./weather-1.0.45.html','./energy-art-water-1.0.27.js','./energy-art-electric-1.0.27.js','./energy-art-gas-1.0.27.js','./energy-tanks-1.0.31.js','./energy-tanks-1.0.27.css','./compare-1.0.15.js','./gas-forecast-1.0.14.js','./quarter-1.0.11.js','./manifest.webmanifest?v=1.0.13','./icon-house-v12-192.png','./icon-house-v12-512.png','./temperature-1.0.17.js','./kotel/index.html','./kotel/backup30.js'];
+const CACHE='nas-dum-1.0.46',FILES=['./','./index.html','./style-1.0.13.css','./app-1.0.46.js','./heating-1.0.35.js','./heating-1.0.29.css','./vendor/supa-2.120.1.js','./cipher30.js','./house33.css','./overview-1.0.46.css','./gate46.js','./install33.js','./vendor/mqtt-5.18.0.min.js','./kotel/diary30.js','./weather-1.0.46.html','./energy-art-water-1.0.27.js','./energy-art-electric-1.0.27.js','./energy-art-gas-1.0.27.js','./energy-tanks-1.0.31.js','./energy-tanks-1.0.27.css','./compare-1.0.15.js','./gas-forecast-1.0.14.js','./quarter-1.0.11.js','./manifest.webmanifest?v=1.0.13','./icon-house-v12-192.png','./icon-house-v12-512.png','./temperature-1.0.17.js','./kotel/index.html','./kotel/backup30.js'];
 const scope=self.registration.scope;
 const paths=new Set(FILES.map(url=>new URL(url,scope).href));
 self.addEventListener('install',e=>e.waitUntil((async()=>{
@@ -18,7 +18,7 @@ self.addEventListener('fetch',e=>{
  e.respondWith((async()=>{
  const c=await caches.open(CACHE);
  const diary=u.pathname.endsWith('/kotel/')||u.pathname.endsWith('/kotel/index.html');
- const fallback=diary?'kotel/index.html':u.pathname.endsWith('weather-1.0.45.html')?'weather-1.0.45.html':'index.html';
+ const fallback=diary?'kotel/index.html':u.pathname.endsWith('weather-1.0.46.html')?'weather-1.0.46.html':'index.html';
  try{const response=await fetch(r,{cache:'no-store'});if(response.ok)return response;return await c.match(new URL(fallback,scope).href)||response}
  catch{return await c.match(new URL(fallback,scope).href)||Response.error()}
  })());return}
