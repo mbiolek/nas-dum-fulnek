@@ -1,0 +1,24 @@
+<!doctype html><html lang="cs"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fyWayvw+rzcGL7oxP3MaJWvrQcs3QsqagT+XwyIK/Zw='; frame-src 'self'; base-uri 'none'; form-action 'none'"><title>Náš dům Fulnek</title><body><main><output>Přístup pouze pro přihlášeného správce.</output> <button hidden disabled>Ověřit teplotu 710</button></main><iframe hidden title="Přihlášení"></iframe><script>const out=document.querySelector('output'),button=document.querySelector('button'),frame=document.querySelector('iframe');
+function owner(){
+ const h=frame.contentWindow.H30;
+ return h?.profile?.owner===true?h:null
+}
+if(top===self){
+ frame.src='./index.html';
+ const timer=setInterval(()=>{
+  if(!owner())return;
+  clearInterval(timer);button.hidden=false;button.disabled=false;
+  out.textContent='Připraveno k odečtu 710.';
+ },500);
+ setTimeout(()=>clearInterval(timer),30000);
+ button.onclick=async()=>{
+  const h=owner();if(!h)return;
+  button.disabled=true;out.textContent='Čekám na nový odečet z regulátoru…';
+  try{
+   const {data,error}=await h.c.functions.invoke('ro2-read',{body:{code:710},signal:AbortSignal.timeout(55000)});
+   if(error||owner()!==h||!data?.id||data.status!=='observation'||data.code!==710||data.op!=='READ'||data.write!==false||!Number.isFinite(data.value))throw Error();
+   out.textContent='Potvrzeno v '+new Date().toLocaleTimeString('cs-CZ')+' · '+data.value.toLocaleString('cs-CZ')+' °C';
+  }catch{out.textContent='Odečet nepotvrzen. Zkontrolujte relaci a serverový protokol.'}
+ };
+ addEventListener('pagehide',()=>{out.textContent='';button.disabled=true})
+}</script></body></html>
