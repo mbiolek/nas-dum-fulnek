@@ -143,7 +143,29 @@ async function getData(){
  let months=(await rpc('gas35')||[]).filter(r=>r.kind==='month')
  stamp=Date.now();return cache={daily,rooms,series,months,weather:series[8700]}
 }
+// Owner-only recovery warning, independent of the current application section.
+let checkInFlight=false,checkedUser=null,lastCheck=0
+async function watch710(){
+ const user=window.H30,panel=document.getElementById('main30')
+ let box=document.getElementById('rw1-alert710')
+ if(!user?.profile?.owner||!panel||panel.hidden){box?.remove();checkedUser=null;return}
+ if(document.hidden||checkInFlight||(checkedUser===user&&Date.now()-lastCheck<30000))return
+ checkInFlight=true;checkedUser=user;lastCheck=Date.now()
+ try{
+  const {data,error}=await user.c.rpc('rw1_alert710')
+  if(error||user!==window.H30||!user.profile?.owner||panel.hidden)return
+  if(data==='locked'||data==='restored'){box?.remove();return}
+  if(data!=='alarm'&&data!=='pending')return
+  if(!box){box=document.createElement('div');box.id='rw1-alert710';box.setAttribute('role','alert');box.style.cssText='padding:14px;background:#75271d;color:white;font-weight:600;line-height:1.45';panel.prepend(box)}
+  const message=data==='alarm'?'RW1 · Návrat na 22 °C není potvrzen. Další zápisy jsou zablokované. Na panelu kotle zkontrolujte parametr 710. Pokud zůstal na 21,5 °C po testu, obnovte místně původních 22 °C a ověřte údaj. Při jiné hodnotě nebo nejistotě kontaktujte servis.':'RW1 · Probíhá ověření návratu parametru 710. Nezadávejte další povely.'
+  if(box.textContent!==message)box.textContent=message
+ }catch{}finally{checkInFlight=false}
+}
+setTimeout(watch710,3500)
+setInterval(watch710,60000)
+document.addEventListener('visibilitychange',watch710)
 async function mount(page,ctx){
+ watch710()
  let seq=++epoch;host?.remove();host=null
  if(!['home','gas','heating'].includes(page)||!window.H30?.profile?.owner)return
  view=page;context=ctx;cfg=load();revision=null;notice="";advice=null
