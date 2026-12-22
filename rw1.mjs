@@ -54,7 +54,9 @@ export async function request(code,value,hotovo){
    smer=to-fromRaw===p.krok?1:fromRaw-to===p.krok?-1:0
    if(!smer)return alert('Povel může změnit hodnotu jen o jeden krok ('+fmt(p.krok/f)+').')
   }
-  if(Date.now()<politika.volnoOd)return alert('Další povel je možný od '+new Date(politika.volnoOd).toLocaleTimeString('cs-CZ')+'.')
+  // Pauzu porovnává s časem serveru, ne s hodinami zařízení (ty se mohou o sekundy lišit).
+  const zbyva=politika.volnoOd-(politika.cas*1000+Date.now()-politika.nacteno)
+  if(zbyva>1000)return alert('Další povel je možný od '+new Date(Date.now()+zbyva).toLocaleTimeString('cs-CZ')+'.')
   const plan=K.navrh(politika.politika,code,fromRaw,smer,{posledni:politika.posledni,cas:politika.cas+Math.floor((Date.now()-politika.nacteno)/1000),zkouska:p.zkouska})
   if(!plan)return alert('Tento krok politika nepovoluje.')
   if(!confirm('Parametr '+code+' · '+fmt(plan.from/f)+' → '+fmt(plan.to/f)+'\n'+(plan.trial?'Dočasná zkouška. Návrat ověří nový odečet.':'Trvalá změna.')+'\nPodepsat v tomto zařízení a odeslat?'))return
