@@ -1,25 +1,110 @@
-export function request(code){
- const user=window.H30
- if(!user?.profile?.owner||!window.FULNEK_RW1?.includes(code))return
- const input=document.createElement('input')
- input.type='file';input.accept='.json'
- input.onchange=async()=>{
+// Ruční povel RW1 (etapa 2). Podpis v tomto zařízení, odeslání a výsledek ve dvou voláních serveru.
+// Klíč vlastníka je v zařízení jen zašifrovaný (rw1-klic.mjs). Co je povolené, určuje politika serveru, výchozí stav je uzamčeno.
+import * as K from './rw1-klic.mjs'
+const RW1='https://jhtqnvamwscjhmorqhvy.supabase.co/functions/v1/rw1'
+const VLASTNIK='MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEjKPunf6f2mFJLbeVALiIMR7FkvuAcwCGEGhjoWnoLAeZ3aCazOcIJLhezhAAuechN1z4xtFTOozvTWkKc3YBFA=='
+const DB='nas-dum-rw1',STORE='zarizeni'
+let politika=null
+const owner=()=>window.H30?.profile?.owner===true
+const fmt=n=>Number(n).toLocaleString('cs-CZ',{maximumFractionDigits:2})
+const dt=t=>new Date(t).toLocaleString('cs-CZ',{dateStyle:'short',timeStyle:'short'})
+function idb(mode,fn){return new Promise((ok,no)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE);r.onerror=()=>no(r.error)
+ r.onsuccess=()=>{const db=r.result,tx=db.transaction(STORE,mode),q=fn(tx.objectStore(STORE));tx.oncomplete=()=>{db.close();ok(q?.result)};tx.onerror=tx.onabort=()=>{db.close();no(tx.error)}}})}
+const nacti=()=>idb('readonly',s=>s.get('toto'))
+const uloz=z=>idb('readwrite',s=>s.put(z,'toto'))
+const smaz=()=>idb('readwrite',s=>s.delete('toto'))
+async function rpc(name,args){const {data,error}=await window.H30.c.rpc(name,args);if(error)throw error;return data}
+async function volej(body,ms=150000){
+ const user=window.H30,{data,error}=await user.c.auth.getSession()
+ if(error||!data?.session||user!==window.H30||!owner())throw Error('Přihlášení vypršelo.')
+ const r=await fetch(RW1,{method:'POST',cache:'no-store',redirect:'error',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(ms)})
+ const j=await r.json().catch(()=>({}))
+ return {...(j&&typeof j==='object'?j:{}),http:r.status}
+}
+// Politiku načte jen zařízení přidané pro povely. Ostatní zůstávají u zamčených tlačítek bez volání serveru.
+export async function pripravit(){
+ if(!owner()||!await nacti().catch(()=>null))return false
+ const r=await volej({op:'politika'},20000).catch(()=>null)
+ politika=r?.status==='ok'?{...r,nacteno:Date.now()}:null
+ const codes=politika&&!politika.politika.zamceno?Object.keys(politika.politika.parametry).map(Number):[]
+ const zmena=JSON.stringify(codes)!==JSON.stringify(window.FULNEK_RW1||[])
+ window.FULNEK_RW1=codes
+ return zmena
+}
+const NEJISTE='Výsledek nepotvrzen. Před dalším pokynem zkontrolujte regulátor.'
+const ZPRAVY={verified:'Regulátor potvrdil novou hodnotu nezávislým odečtem.',restored:'Nový odečet potvrdil návrat na původní hodnotu.',
+ mismatch:'Odečet ukazuje jinou hodnotu, než byla požadována. Zkontrolujte regulátor.','manual-check':'Návrat není potvrzen. Další povely jsou zablokované. Zkontrolujte parametr na panelu kotle.',
+ stale:'Hodnota v regulátoru se mezitím změnila. Nic se nezapsalo. Načtěte aktuální hodnoty.',locked:'Zápis je uzamčený politikou serveru.',
+ 'device-blocked':'Toto zařízení je zablokované. Povel nebyl odeslán.','bad-signature':'Podpis nesouhlasí. Povel nebyl odeslán.',
+ blocked:'Povel byl odmítnut. Nic se nezapsalo.',expired:'Povel vypršel. Zkuste to znovu.',denied:'Přístup odepřen.',unverified:NEJISTE}
+export async function request(code,value,hotovo){
+ if(!owner()||!window.FULNEK_RW1?.includes(code)||!Number.isFinite(value))return
  try{
- const f=input.files[0];if(!f||f.size>512)throw Error()
- const {grant}=JSON.parse(await f.text())
- if(typeof grant!=='string'||!/^[a-f0-9]{226}$/.test(grant))throw Error()
- const b=new DataView(Uint8Array.from(grant.match(/../g),h=>parseInt(h,16)).buffer)
- const scale=({700:1,710:64,712:64,720:50,721:64,730:64,770:64,780:1,790:60,791:60,1610:64})[code]
- if(!scale||b.getUint32(12)!==code||b.getUint32(8)*1000<=Date.now()||b.getUint32(0)!==0x52573153)throw Error()
- if(!confirm('Parametr '+code+' · '+b.getInt32(16)/scale+' → '+b.getInt32(20)/scale+'\n'+(b.getInt32(36)?'Dočasná zkouška. Návrat je nutné ověřit.':'Trvalá změna.')+'\nOdeslat podepsaný pokyn?'))return
- const {data,error}=await user.c.auth.getSession()
- if(error||!data?.session||user!==window.H30||!user.profile.owner)throw Error()
- const r=await fetch('https://jhtqnvamwscjhmorqhvy.supabase.co/functions/v1/rw1',{method:'POST',cache:'no-store',redirect:'error',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({grant}),signal:AbortSignal.timeout(150000)})
- const x=await r.json()
- if(!r.ok||!x.id||x.status!==(b.getInt32(36)?'restored':'verified'))throw Error()
- if(!b.getInt32(36))return alert('Regulátor potvrdil novou hodnotu zpětným odečtem.')
- alert('Nový odečet potvrdil návrat na původní hodnotu.')
- }catch{alert('Výsledek nepotvrzen. Před dalším pokynem zkontroluj regulátor.')}
+  const z=await nacti()
+  if(!z)return alert('Toto zařízení není přidané pro povely. Přidejte ho v Nastavení › Uživatelé, oprávnění a zařízení.')
+  await pripravit()
+  const p=politika?.politika?.parametry?.[code]
+  if(!p)return alert(ZPRAVY.locked)
+  const f=p.faktor,fromRaw=Math.round(value*f)
+  let smer=0
+  if(!p.zkouska){
+   const n=prompt('Parametr '+code+' · nyní '+fmt(value)+'\nNová hodnota (o jeden krok '+fmt(p.krok/f)+'):',fmt((fromRaw+p.krok)/f))
+   if(n===null)return
+   const to=Math.round(Number(n.replace(',','.'))*f)
+   smer=to-fromRaw===p.krok?1:fromRaw-to===p.krok?-1:0
+   if(!smer)return alert('Povel může změnit hodnotu jen o jeden krok ('+fmt(p.krok/f)+').')
+  }
+  if(Date.now()<politika.volnoOd)return alert('Další povel je možný od '+new Date(politika.volnoOd).toLocaleTimeString('cs-CZ')+'.')
+  const plan=K.navrh(politika.politika,code,fromRaw,smer,{posledni:politika.posledni,cas:politika.cas+Math.floor((Date.now()-politika.nacteno)/1000),zkouska:p.zkouska})
+  if(!plan)return alert('Tento krok politika nepovoluje.')
+  if(!confirm('Parametr '+code+' · '+fmt(plan.from/f)+' → '+fmt(plan.to/f)+'\n'+(plan.trial?'Dočasná zkouška. Návrat ověří nový odečet.':'Trvalá změna.')+'\nPodepsat v tomto zařízení a odeslat?'))return
+  const vlastnik=await K.otevrit(z,await rpc('rw1_device_unlock',{dev:z.id}))
+  const grant=await K.podepsat(vlastnik,K.povel(plan))
+  // Společná lhůta pro odeslání i výsledek. Po ní se nic znovu neodesílá; povel uzavře server nebo dohled v DB.
+  const r=await K.prubeh(volej,{op:'odeslat',grant:K.bHex(grant),device:z.id,sig:await K.podpisZarizeni(z.klic,grant,z.id)})
+  alert(ZPRAVY[r.status]||NEJISTE)
+ }catch(e){alert(/zablokované|Přihlášení/.test(e?.message||'')?e.message:NEJISTE)}
+ finally{hotovo?.()}
+}
+
+// Správa zařízení (Nastavení › Uživatelé, oprávnění a zařízení). node a button jsou pomocníci z gate52.js, vzhled zůstává stejný.
+export async function zarizeni(host,{node,button}){
+ const z=await nacti().catch(()=>null)
+ let seznam
+ try{seznam=await rpc('rw1_devices')}catch{node('p',host,'Správa zařízení zatím není na serveru dostupná.');return}
+ node('p',host,'Povel do kotle podepisuje klíč vlastníka. V zařízení je uložený jen zašifrovaně, zablokované zařízení ho už neodemkne.')
+ const znovu=async()=>{host.replaceChildren();node('h3',host,'Zařízení pro povely RW1');await zarizeni(host,{node,button})}
+ for(const d of seznam){
+  const row=node('p',host,d.label+' · přidáno '+dt(d.created)+(d.used?' · naposledy '+dt(d.used):'')+(d.blocked?' · zablokováno '+dt(d.blocked):''))
+  if(z?.id===d.id)row.append(' · toto zařízení')
+  if(!d.blocked)button(row,'Zablokovat',async()=>{
+   if(!confirm('Trvale zablokovat zařízení '+d.label+'? Znovu ho lze jen přidat jako nové.'))return
+   if(await rpc('rw1_device_block',{dev:d.id})!==true)throw Error()
+   if(z?.id===d.id)await smaz()
+   await znovu()
+  })
  }
- input.click()
+ if(z&&seznam.some(d=>d.id===z.id&&!d.blocked))return
+ if(z)await smaz()
+ const lbl=node('label',host,'Soubor s klíčem vlastníka (PKCS#8) '),file=node('input',lbl);file.type='file';file.accept='.pem,.key,.der,.p8'
+ button(host,'Přidat toto zařízení pro povely',async()=>{
+  const f=file.files[0];if(!f||f.size>4096)return alert('Vyberte soubor s klíčem vlastníka.')
+  const pkcs8=K.nactiPkcs8(new Uint8Array(await f.arrayBuffer()));let nove=null
+  try{
+   const n=await K.noveZarizeni(),label=(localStorage.getItem('ndf30.label')||navigator.platform||'Zařízení').slice(0,60)
+   nove=await rpc('rw1_device_add',{label,spki:n.spki})
+   await uloz({id:nove.id,klic:n.klic,mistni:n.mistni,...await K.zapecetit(pkcs8,n.mistni,nove.unlock,nove.id,VLASTNIK),label})
+   nove=null
+   alert('Zařízení je přidané. Klíč vlastníka je v něm uložený jen zašifrovaně. Původní soubor bezpečně uložte mimo zařízení.')
+  }catch(e){if(nove)await rpc('rw1_device_block',{dev:nove.id}).catch(()=>{});alert(/nepatří|PKCS/.test(e?.message||'')?e.message:'Zařízení se nepodařilo přidat.')}
+  finally{pkcs8.fill(0);file.value=''}
+  await znovu()
+ })
+}
+
+const STAV={verified:'ověřeno',restored:'návrat ověřen',mismatch:'nesouhlasí','manual-check':'kontrola na panelu',unverified:'nepotvrzeno',blocked:'odmítnuto'}
+export async function historie(el){
+ const h=await rpc('rw1_commands')
+ el.replaceChildren(...(h.length?h.map(x=>{const s=document.createElement('small');s.style.display='block'
+  s.textContent=dt(x.sent)+' · '+x.code+' · '+fmt(x.from)+' → '+fmt(x.to)+(x.trial?' · zkouška':'')+' · '+(STAV[x.final]||'probíhá')+' · '+x.device;return s}):[document.createTextNode('Zatím žádné povely.')]))
 }

@@ -96,11 +96,12 @@ function gas(){
 }
 function draw(){
  if(!host?.isConnected||!H30.profile.owner)return
- host.innerHTML=(view==='gas'?gas():view==='home'?quick():panel())+remotePanel()+(view==='heating'?group('Podepsaný odečet RW1','<label>Parametr<select data-code>'+Object.entries(params).map(([k,[name]])=>'<option value="'+k+'" '+(k==='710'?'selected':'')+'>'+k+' · '+esc(name)+'</option>').join('')+'</select></label>'+(window.FULNEK_READ52===true?btn('read52','Ověřit odečet'):'<small>Čeká na ověření RO2 a přístupových pravidel.</small>')+'<p data-result role="status"></p>'):'')
+ host.innerHTML=(view==='gas'?gas():view==='home'?quick():panel())+remotePanel()+(view==='heating'?group('Podepsaný odečet RW1','<label>Parametr<select data-code>'+Object.entries(params).map(([k,[name]])=>'<option value="'+k+'" '+(k==='710'?'selected':'')+'>'+k+' · '+esc(name)+'</option>').join('')+'</select></label>'+(window.FULNEK_READ52===true?btn('read52','Ověřit odečet'):'<small>Čeká na ověření RO2 a přístupových pravidel.</small>')+'<p data-result role="status"></p>')+group('Historie povelů RW1','<p data-hist52>Povely z tohoto účtu se načtou na vyžádání.</p>'+btn('hist52','Načíst historii')):'')
 }
 async function actions(e){
  const k=e.target.closest('[data-do]')?.dataset.do;if(!k||!H30.profile.owner)return
- if(k.startsWith('rw1-')){(await import('./rw1.mjs')).request(+k.slice(4));return}
+ if(k.startsWith('rw1-')){const code=+k.slice(4);(await import('./rw1.mjs')).request(code,fresh(code),draw);return}
+ if(k==='hist52'){const el=host.querySelector('[data-hist52]');el.textContent='Načítám…';try{await (await import('./rw1.mjs')).historie(el)}catch{el.textContent='Historie není dostupná.'}return}
  const dest=host.querySelector('#action52')
  if(k==='read52'){
  const el=host,user=H30,report=el.querySelector('[data-result]'),select=el.querySelector('[data-code]'),code=Number(select.value),button=e.target.closest('button')
@@ -183,6 +184,7 @@ async function mount(page,ctx){
  }catch{alert('Neplatný soubor odečtů.')}
  };host.onclick=actions;host.onsubmit=submit;host.oninput=()=>host.dataset.dirty="1"
  data={daily:[],live:{},ht47:{},rooms:{},weather:[],series:{},months:[]};draw()
+ if(page==='heating')import('./rw1.mjs').then(m=>m.pripravit()).then(z=>{if(z&&epoch===seq&&!host.dataset.dirty)draw()}).catch(()=>{})
  let query=async name=>{try{return await H30.rpc(name)}catch{return null}}
  let [history,live,status]=await Promise.all([getData(),query('live'),query('status35')])
  if(epoch!==seq)return; sync(false,true)
