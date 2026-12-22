@@ -60,11 +60,14 @@ export async function request(code,value,hotovo){
   const plan=K.navrh(politika.politika,code,fromRaw,smer,{posledni:politika.posledni,cas:politika.cas+Math.floor((Date.now()-politika.nacteno)/1000),zkouska:p.zkouska})
   if(!plan)return alert('Tento krok politika nepovoluje.')
   if(!confirm('Parametr '+code+' · '+fmt(plan.from/f)+' → '+fmt(plan.to/f)+'\n'+(plan.trial?'Dočasná zkouška. Návrat ověří nový odečet.':'Trvalá změna.')+'\nPodepsat v tomto zařízení a odeslat?'))return
+  // Platnost povelu (120 s) počítá až od potvrzení, ne od otevření dialogu.
+  plan.until=politika.cas+Math.floor((Date.now()-politika.nacteno)/1000)+115
   const vlastnik=await K.otevrit(z,await rpc('rw1_device_unlock',{dev:z.id}))
   const grant=await K.podepsat(vlastnik,K.povel(plan))
   // Společná lhůta pro odeslání i výsledek. Po ní se nic znovu neodesílá; povel uzavře server nebo dohled v DB.
   const r=await K.prubeh(volej,{op:'odeslat',grant:K.bHex(grant),device:z.id,sig:await K.podpisZarizeni(z.klic,grant,z.id)})
-  alert(ZPRAVY[r.status]||NEJISTE)
+  const duvod=[r.puvodni,r.reason].filter(Boolean).join(', ')
+  alert((ZPRAVY[r.status]||NEJISTE)+(duvod?'\n(Důvod: '+duvod+')':''))
  }catch(e){alert(/zablokované|Přihlášení/.test(e?.message||'')?e.message:NEJISTE)}
  finally{hotovo?.()}
 }
