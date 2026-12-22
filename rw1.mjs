@@ -18,7 +18,8 @@ async function volej(body,ms=150000){
  const user=window.H30,{data,error}=await user.c.auth.getSession()
  if(error||!data?.session||user!==window.H30||!owner())throw Error('Přihlášení vypršelo.')
  const r=await fetch(RW1,{method:'POST',cache:'no-store',redirect:'error',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(ms)})
- return r.json()
+ const j=await r.json().catch(()=>({}))
+ return {...(j&&typeof j==='object'?j:{}),http:r.status}
 }
 // Politiku načte jen zařízení přidané pro povely. Ostatní zůstávají u zamčených tlačítek bez volání serveru.
 export async function pripravit(){
@@ -59,13 +60,8 @@ export async function request(code,value,hotovo){
   if(!confirm('Parametr '+code+' · '+fmt(plan.from/f)+' → '+fmt(plan.to/f)+'\n'+(plan.trial?'Dočasná zkouška. Návrat ověří nový odečet.':'Trvalá změna.')+'\nPodepsat v tomto zařízení a odeslat?'))return
   const vlastnik=await K.otevrit(z,await rpc('rw1_device_unlock',{dev:z.id}))
   const grant=await K.podepsat(vlastnik,K.povel(plan))
-  const s=await volej({op:'odeslat',grant:K.bHex(grant),device:z.id,sig:await K.podpisZarizeni(z.klic,grant,z.id)})
-  if(s.status!=='sent')return alert(ZPRAVY[s.status]||NEJISTE)
-  let r=s
-  for(let i=0;i<60&&['sent','pending'].includes(r.status);i++){
-   if(r.znovu)await new Promise(ok=>setTimeout(ok,r.znovu))
-   r=await volej({op:'vysledek',id:s.id})
-  }
+  // Společná lhůta pro odeslání i výsledek. Po ní se nic znovu neodesílá; povel uzavře server nebo dohled v DB.
+  const r=await K.prubeh(volej,{op:'odeslat',grant:K.bHex(grant),device:z.id,sig:await K.podpisZarizeni(z.klic,grant,z.id)})
   alert(ZPRAVY[r.status]||NEJISTE)
  }catch(e){alert(/zablokované|Přihlášení/.test(e?.message||'')?e.message:NEJISTE)}
  finally{hotovo?.()}

@@ -6,8 +6,6 @@ export const hexB=h=>Uint8Array.from(h.match(/../g)||[],x=>parseInt(x,16))
 export const bHex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('')
 export const b64=b=>btoa(String.fromCharCode(...b))
 export const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
-const b64url=b=>b64(b).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
-const SPKI_HLAVA='3059301306072a8648ce3d020106082a8648ce3d03010703420004'
 export const FAKTOR={700:1,710:64,712:64,720:50,721:64,730:64,770:64,780:1,790:60,791:60,1610:64}
 
 // Nové zařízení: vlastní podpisový klíč (nevyjímatelný) a místní tajemství (nevyjímatelné, jen pro odvození).
@@ -30,10 +28,12 @@ export function nactiPkcs8(data){
 }
 
 // Zašifruje klíč vlastníka pro toto zařízení. Odmítne klíč, který nepatří k pevnému veřejnému klíči vlastníka.
+// Shodu ověří podpis náhodné výzvy; klíč se importuje jako nevyjímatelný, nic se neexportuje.
 export async function zapecetit(pkcs8,mistni,odemceni,id,vlastnikSpki){
- const k=await S.importKey('pkcs8',pkcs8,EC,true,['sign'])
- const jwk=await S.exportKey('jwk',k),pub=unb64(vlastnikSpki)
- if(bHex(pub.subarray(0,27))!==SPKI_HLAVA||b64url(pub.subarray(27,59))!==jwk.x||b64url(pub.subarray(59,91))!==jwk.y)throw Error('Klíč nepatří vlastníkovi.')
+ const k=await S.importKey('pkcs8',pkcs8,EC,false,['sign'])
+ const pub=await S.importKey('spki',unb64(vlastnikSpki),EC,false,['verify'])
+ const vyzva=crypto.getRandomValues(new Uint8Array(32))
+ if(!await S.verify(HASH,pub,await S.sign(HASH,k,vyzva),vyzva))throw Error('Klíč nepatří vlastníkovi.')
  const iv=crypto.getRandomValues(new Uint8Array(12))
  const zasifrovano=new Uint8Array(await S.encrypt({name:'AES-GCM',iv,additionalData:enc.encode('RW1|'+id)},await obal(mistni,odemceni,id),pkcs8))
  return {iv,zasifrovano}
@@ -79,4 +79,29 @@ export function navrh(politika,code,fromRaw,smer,{posledni,cas,zkouska=false}){
  const to=fromRaw+smer*p.krok
  if(!p.trvale||![1,-1].includes(smer)||fromRaw<p.min||fromRaw>p.max||(fromRaw-p.min)%p.krok||to<p.min||to>p.max)return null
  return {seq:posledni+1,until:cas+115,code,from:fromRaw,to,lo:p.min,hi:p.max,step:p.krok,trial:0}
+}
+
+// Odeslání a výsledek se společnou absolutní lhůtou (výchozí 170 s od odeslání; server uzavře povel po 150 s, DB dohled po 160 s).
+// volat(telo,ms) vrací {http,...json}. Povel se odešle jen jednou; po lhůtě nebo při nečekané odpovědi je výsledek nepotvrzený.
+// Každá odpověď na výsledek musí nést id odeslaného povelu.
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+export const KONECNE=['verified','restored','mismatch','manual-check','unverified','blocked']
+const ODMITNUTO={400:['invalid'],403:['device-blocked','denied'],409:['locked','bad-signature','stale','expired','blocked','denied','unverified']}
+export async function prubeh(volat,telo,{lhuta=170000,ted=()=>Date.now(),spat=ms=>new Promise(ok=>setTimeout(ok,ms))}={}){
+ const konec=ted()+lhuta,zbyva=()=>konec-ted(),volani=ms=>Math.max(1,Math.min(150000,ms))
+ let s
+ try{s=await volat(telo,volani(zbyva()))}catch{return {status:'unverified'}}
+ if(!(s?.http===202&&s.status==='sent'&&UUID.test(s.id||'')))return ODMITNUTO[s?.http]?.includes(s.status)?{status:s.status,id:s.id,value:s.value}:{status:'unverified'}
+ const id=s.id
+ let r=s
+ while(zbyva()>0){
+  const pauza=Math.min(Number.isFinite(r.znovu)&&r.znovu>=0?r.znovu:5000,zbyva())
+  if(pauza>0)await spat(pauza)
+  if(zbyva()<=0)break
+  try{r=await volat({op:'vysledek',id},volani(zbyva()))}catch{r={znovu:5000};continue}
+  if(r?.id!==id)return {status:'unverified',id}
+  if(r.http===200&&KONECNE.includes(r.status))return {status:r.status,id,value:r.value}
+  if(!(r.http===202&&r.status==='pending'))return {status:'unverified',id}
+ }
+ return {status:'unverified',id,vyprselo:true}
 }
