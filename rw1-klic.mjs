@@ -91,7 +91,7 @@ export async function prubeh(volat,telo,{lhuta=170000,ted=()=>Date.now(),spat=ms
  const konec=ted()+lhuta,zbyva=()=>konec-ted(),volani=ms=>Math.max(1,Math.min(150000,ms))
  let s
  try{s=await volat(telo,volani(zbyva()))}catch{return {status:'unverified'}}
- if(!(s?.http===202&&s.status==='sent'&&UUID.test(s.id||'')))return ODMITNUTO[s?.http]?.includes(s.status)?{status:s.status,id:s.id,value:s.value}:{status:'unverified'}
+ if(!(s?.http===202&&s.status==='sent'&&UUID.test(s.id||'')))return ODMITNUTO[s?.http]?.includes(s.status)?{status:s.status,id:s.id,value:s.value,reason:s.reason}:{status:'unverified',puvodni:s?.status,http:s?.http,reason:s?.reason}
  const id=s.id
  let r=s
  while(zbyva()>0){
