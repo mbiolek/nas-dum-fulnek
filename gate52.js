@@ -39,6 +39,7 @@ async function admin(){
  else node('small',card,'Hlavní správce');
  for(let s of (data.sessions||[]).filter(s=>s.uid===u.uid)){let row=node('p',card,s.label+' · '+new Date(s.seen).toLocaleString('cs-CZ'));if(s.sid===profile.sid)row.append(' · toto zařízení');else button(row,'Odpojit zařízení',async()=>{if(confirm('Zablokovat tuto relaci?')){await rpc('admin',{op:'block',subject:s.sid});await admin()}})}
  }
+ if(profile.owner){const dev=node('section',host);node('h3',dev,'Zařízení pro povely RW1');try{await (await import('./rw1.mjs')).zarizeni(dev,{node,button})}catch{node('p',dev,'Správa zařízení není dostupná.')}}
 }
 async function protectHistory(){
  if(!indexedDB.databases||!(await indexedDB.databases()).some(x=>x.name==='nas-dum-fulnek-boiler-1'))return;
