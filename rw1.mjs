@@ -37,8 +37,17 @@ const ZPRAVY={verified:'Regulátor potvrdil novou hodnotu nezávislým odečtem.
  stale:'Hodnota v regulátoru se mezitím změnila. Nic se nezapsalo. Načtěte aktuální hodnoty.',locked:'Zápis je uzamčený politikou serveru.',
  'device-blocked':'Toto zařízení je zablokované. Povel nebyl odeslán.','bad-signature':'Podpis nesouhlasí. Povel nebyl odeslán.',
  blocked:'Povel byl odmítnut. Nic se nezapsalo.',expired:'Povel vypršel. Zkuste to znovu.',denied:'Přístup odepřen.',unverified:NEJISTE}
+// Jeden povel najednou: druhý souběžný požadavek by spotřeboval jednorázový kód Olimexu a první povel by zařízení zahodilo.
+let probiha=null
+function stav(text){
+ if(!text){probiha?.remove();probiha=null;return}
+ if(!probiha){probiha=document.createElement('div');probiha.setAttribute('role','status');probiha.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;padding:14px 18px;border-radius:12px;background:#12343b;color:#fff;font-weight:600;box-shadow:0 4px 18px #0006';document.body.append(probiha)}
+ probiha.textContent=text
+}
 export async function request(code,value,hotovo){
  if(!owner()||!window.FULNEK_RW1?.includes(code)||!Number.isFinite(value))return
+ if(probiha)return alert('Povel se právě odesílá. Počkejte na výsledek.')
+ stav('Připravuji povel…')
  try{
   const z=await nacti()
   if(!z)return alert('Toto zařízení není přidané pro povely. Přidejte ho v Nastavení › Uživatelé, oprávnění a zařízení.')
@@ -59,7 +68,9 @@ export async function request(code,value,hotovo){
   if(zbyva>1000)return alert('Další povel je možný od '+new Date(Date.now()+zbyva).toLocaleTimeString('cs-CZ')+'.')
   const plan=K.navrh(politika.politika,code,fromRaw,smer,{posledni:politika.posledni,cas:politika.cas+Math.floor((Date.now()-politika.nacteno)/1000),zkouska:p.zkouska})
   if(!plan)return alert('Tento krok politika nepovoluje.')
+  stav(null)
   if(!confirm('Parametr '+code+' · '+fmt(plan.from/f)+' → '+fmt(plan.to/f)+'\n'+(plan.trial?'Dočasná zkouška. Návrat ověří nový odečet.':'Trvalá změna.')+'\nPodepsat v tomto zařízení a odeslat?'))return
+  stav('Odesílám povel do kotle… Nezavírejte aplikaci, může to trvat až 3 minuty.')
   // Platnost povelu (120 s) počítá až od potvrzení, ne od otevření dialogu.
   plan.until=politika.cas+Math.floor((Date.now()-politika.nacteno)/1000)+115
   const vlastnik=await K.otevrit(z,await rpc('rw1_device_unlock',{dev:z.id}))
@@ -69,7 +80,7 @@ export async function request(code,value,hotovo){
   const duvod=[r.puvodni,r.reason].filter(Boolean).join(', ')
   alert((ZPRAVY[r.status]||NEJISTE)+(duvod?'\n(Důvod: '+duvod+')':''))
  }catch(e){alert(/zablokované|Přihlášení/.test(e?.message||'')?e.message:NEJISTE)}
- finally{hotovo?.()}
+ finally{stav(null);hotovo?.()}
 }
 
 // Správa zařízení (Nastavení › Uživatelé, oprávnění a zařízení). node a button jsou pomocníci z gate52.js, vzhled zůstává stejný.
