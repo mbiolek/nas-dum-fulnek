@@ -66,7 +66,7 @@ function planning(){
 }
 function quick(){
  
- return '<div class="hero52"><small>Plán vytápění · bez zápisu</small><h2>Vytápění · '+(cfg.off?'Vypnutí prostoru':names[cfg.mode])+'</h2><small>Pokojový cíl '+(cfg.off?'—':fmt(cfg.levels[cfg.mode],'°C'))+' · Kotel řídí místní program.</small></div><div class="chips">'+[btn('0','Doma',cfg.mode===0&&!cfg.off),btn('1','Spánek',cfg.mode===1),btn('away','Odjíždíme',cfg.mode===2),btn('on','Zapnout vytápění'),btn('plan','Naplánovat návrat')].join('')+'</div><div id="action52"></div>'+planning()+(cfg.plan?btn('cancel','Zrušit plánovaný návrat'):'')+'<small>Volby ukládají jen návrh. Do regulátoru se nic neposílá.</small>'
+ return '<div class="hero52"><small>Plán vytápění · bez zápisu</small><h2>Vytápění · '+(cfg.off?'Vypnutí prostoru':names[cfg.mode])+'</h2><small>Pokojový cíl '+(cfg.off?'—':fmt(cfg.levels[cfg.mode],'°C'))+' · Kotel řídí místní program.</small></div><div class="chips">'+[btn('0','Doma',cfg.mode===0&&!cfg.off),btn('1','Spánek',cfg.mode===1),btn('away','Odjíždíme',cfg.mode===2),btn('on','Zapnout vytápění'),btn('plan','Naplánovat návrat')].join('')+'</div><div id="action52"></div>'+planning()+planKotle()+(cfg.plan||serverPlany?.some(x=>x.status==='waiting')?btn('cancel','Zrušit plánovaný návrat'):'')+'<small>'+(window.FULNEK_RW1?.includes(648)?'Doma a Spánek ukládají jen návrh. Naplánovat návrat nastaví v kotli dovolenou a natopení.':'Volby ukládají jen návrh. Do regulátoru se nic neposílá.')+'</small>'
 }
 function panel(){
  let f=fresh(8310),r=fresh(8314),a=room('prizemi'),b=room('patro'),diff=ok(f)&&ok(r)&&Math.abs(data.live[8310][0]-data.live[8314][0])<16000?f-r:null
@@ -127,18 +127,41 @@ async function actions(e){
  }
  if(k==="pull"||k==="push")return sync(k==="push");if(k==='plan'){dest.innerHTML='<form data-kind="plan">'+field('when','Datum a čas návratu v místním čase','','datetime-local','required')+field('goal','Pokojový cíl °C',cfg.levels[0],'number','min="5" max="30" step="0.1" required')+'<button>Uložit návrat jako návrh</button></form>';return}
  if(k==='away'){dest.innerHTML='<p>Pouze návrh pro vytápění místností. TUV a ochrany zůstávají beze změny.</p>'+btn('2','Útlum na '+fmt(cfg.levels[2],'°C'))+btn('off','Vypnutí vytápění místností · návrh');return}
- if(k==='cancel'){delete cfg.plan;return save('Návrat zrušen')}
+ if(k==='cancel'){delete cfg.plan;const w=serverPlany?.find(x=>x.status==='waiting');if(w&&confirm('Zrušit i uložené natápění v kotli? Dovolená v kotli zůstane, vypnete ji v Parametrech (642 → 0).'))(await import('./rw1.mjs')).zrusitPlan(w.id).then(nactiPlany);return save('Návrat zrušen')}
  if(k==='fire'){cfg.fires.push(Date.now());return save('Krb • začátek přitápění')}
  if(k==='advice'||k==='manual'){cfg.policy=k==='advice'?'Asistent':'Ruční';return save(cfg.policy)}
  if(k==='3'&&!ok(cfg.levels[3])){dest.textContent='Nejdřív nastavte teplotu dovolené.';return}
  cfg.off=k==='off';cfg.mode=cfg.off?2:k==='on'?0:Number(k);save(cfg.off?'Návrh vypnutí prostoru':names[cfg.mode])
+}
+// Etapa 5: plán návratu do kotle (dovolená 642/643/648 a předem podepsané natopení 648 → Jmenovitý).
+let serverPlany=null
+const poslední=k=>{const v=data.live[k];return v&&ok(v[1])?v[1]:null}
+function zacatek(){
+ const a=['prizemi','patro'],hum=a.map(k=>room(k,'rh')),actual=a.map(k=>room(k)),m=M.learn(data.rooms,context.diary,data.weather,cfg.fires)
+ const r=M.plan({learned:m,now:Date.now(),arrival:cfg.plan.when,goal:cfg.plan.goal,actual,out:fresh(8700),forecast:Date.now()-forecastAt<3600000?forecast:[],lower:cfg.levels[2],moist:hum.every(ok)?Math.max(...hum):null})
+ return ok(r.start)?r.start:null
+}
+async function kotliNavrat(){
+ if(!H30.profile.owner||!window.FULNEK_RW1?.includes(648)||!cfg.plan)return
+ const start=zacatek()
+ if(!start||start<Date.now()+600000)return alert('Návrat je uložen jako návrh. Natápění by muselo začít hned nebo dřív, než za 10 minut, proto se do kotle neposílá. Natopte ručně (648 → 2, případně 700 → 3).')
+ if(!confirm('Nastavit plán návratu i v kotli?\nDovolená do dne příjezdu a natápění od '+date(start)+'.'))return
+ const R=await import('./rw1.mjs')
+ await R.naplanovatNavrat({prijezd:cfg.plan.when,start,hodnoty:{642:poslední(642),643:poslední(643),648:poslední(648)},hotovo:()=>{nactiPlany();draw()}})
+}
+async function nactiPlany(){if(!window.FULNEK_RW1?.includes(648))return;try{serverPlany=await (await import('./rw1.mjs')).plany();if(host?.isConnected&&view==='home')draw()}catch{}}
+const STAV_PLANU={waiting:'čeká',running:'odesílá se',sent:'odesláno, ověřuje se',verified:'provedeno a ověřeno',failed:'nepovedlo se',cancelled:'zrušeno',expired:'prošlé'}
+function planKotle(){
+ const p=serverPlany?.find(x=>['waiting','running','sent'].includes(x.status))||serverPlany?.[0]
+ if(!p)return ''
+ return '<small>'+esc('Kotel: natápění '+date((p.until-115)*1000)+' · '+(STAV_PLANU[p.status]||p.status)+(p.result&&p.status==='failed'?' ('+p.result+')':''))+'</small>'
 }
 function submit(e){
  e.preventDefault();e.stopPropagation();if(!H30.profile.owner)return
  let entries=Object.fromEntries(new FormData(e.target)),n=k=>entries[k]===''?null:Number(entries[k])
  switch(e.target.dataset.kind){
  case 'levels':cfg.levels=names.map((_,i)=>n('l'+i));return save('Upraveny cíle místností')
- case 'plan':{const when=Date.parse(entries.when);if(!(when>Date.now()))return alert('Vyberte budoucí čas.');cfg.plan={when,goal:n('goal')};return save('Návrat '+date(when))}
+ case 'plan':{const when=Date.parse(entries.when);if(!(when>Date.now()))return alert('Vyberte budoucí čas.');cfg.plan={when,goal:n('goal')};save('Návrat '+date(when));return kotliNavrat()}
  case 'budget':{const next=Object.fromEntries(Object.keys(entries).map(k=>[k,['start','end'].includes(k)?entries[k]:n(k)]))
  if(M.budget(next,[],[]).error||next.reserve>=next.advance*12)return alert('Zkontrolujte roční období a rezervu.');cfg.budget=next;return save('Uložen rozpočet')}
  }
@@ -194,7 +217,7 @@ async function mount(page,ctx){
  }catch{alert('Neplatný soubor odečtů.')}
  };host.onclick=actions;host.onsubmit=submit;host.oninput=()=>host.dataset.dirty="1"
  data={daily:[],live:{},ht47:{},rooms:{},weather:[],series:{},months:[]};draw()
- if(page==='heating')import('./rw1.mjs').then(m=>m.pripravit()).then(z=>{if(z&&epoch===seq&&!host.dataset.dirty)draw()}).catch(()=>{})
+ if(page==='home'||page==='heating')import('./rw1.mjs').then(m=>m.pripravit()).then(z=>{nactiPlany();if(z&&epoch===seq&&!host.dataset.dirty)draw()}).catch(()=>{})
  let query=async name=>{try{return await H30.rpc(name)}catch{return null}}
  let [history,live,status]=await Promise.all([getData(),query('live'),query('status35')])
  if(epoch!==seq)return; sync(false,true)
