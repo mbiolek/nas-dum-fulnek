@@ -69,12 +69,18 @@ export async function podpisZarizeni(klic,grant,id){
  return b64(new Uint8Array(await S.sign(HASH,klic,m)))
 }
 // Návrh povelu o jeden krok podle veřejné politiky ze serveru. Vrací null, když politika parametr nepovoluje.
-export function navrh(politika,code,fromRaw,smer,{posledni,cas,zkouska=false}){
+export function navrh(politika,code,fromRaw,smer,{posledni,cas,zkouska=false,to:cil}={}){
  const p=politika?.parametry?.[code]
  if(!p||politika.zamceno)return null
  if(zkouska){
   if(!p.zkouska||code!==710||fromRaw!==1408)return null
   return {seq:posledni+1,until:cas+115,code,from:1408,to:1376,lo:1376,hi:1408,step:32,trial:1}
+ }
+ // Cílová hodnota: změna o násobek kroku, nejvýš maxKrok (povel nese lo/hi = od/do, step = změna).
+ if(cil!==undefined){
+  const d=Math.abs(cil-fromRaw),mx=p.maxKrok??p.krok,mrizka=v=>v>=p.min&&v<=p.max&&(v-p.min)%p.krok===0
+  if(!p.trvale||!d||d%p.krok||d>mx||!mrizka(fromRaw)||!mrizka(cil))return null
+  return {seq:posledni+1,until:cas+115,code,from:fromRaw,to:cil,lo:Math.min(fromRaw,cil),hi:Math.max(fromRaw,cil),step:d,trial:0}
  }
  const to=fromRaw+smer*p.krok
  if(!p.trvale||![1,-1].includes(smer)||fromRaw<p.min||fromRaw>p.max||(fromRaw-p.min)%p.krok||to<p.min||to>p.max)return null

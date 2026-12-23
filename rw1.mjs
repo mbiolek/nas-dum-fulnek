@@ -15,7 +15,7 @@ const uloz=z=>idb('readwrite',s=>s.put(z,'toto'))
 const smaz=()=>idb('readwrite',s=>s.delete('toto'))
 async function rpc(name,args){const {data,error}=await window.H30.c.rpc(name,args);if(error)throw error;return data}
 // Diagnostický log do ro1.app_log (jen vlastník, bez klíčů a podpisů). Chyba logu nikdy nezastaví povel.
-const CACHE_VERZE='1.0.52-r9',RELACE=Math.random().toString(36).slice(2,10)
+const CACHE_VERZE='1.0.52-r10',RELACE=Math.random().toString(36).slice(2,10)
 export function zaloguj(krok,zprava=null,data=null){try{window.H30?.c?.rpc('rw1_log',{relace:RELACE,krok,zprava:zprava&&String(zprava).slice(0,300),data}).then(()=>{},()=>{})}catch{}}
 async function volej(body,ms=150000){
  const user=window.H30,{data,error}=await user.c.auth.getSession()
@@ -60,19 +60,20 @@ export async function request(code,value,hotovo){
   zaloguj('politika',null,{zamceno:politika?.politika?.zamceno,kody:Object.keys(politika?.politika?.parametry||{}),posledni:politika?.posledni,cas:politika?.cas,volnoOd:politika?.volnoOd,hodiny:Date.now()})
   if(!p)return alert(ZPRAVY.locked)
   const f=p.faktor,fromRaw=Math.round(value*f)
-  let smer=0
+  let smer=0,cil
   if(!p.zkouska){
-   const n=prompt('Parametr '+code+' · nyní '+fmt(value)+'\nNová hodnota (o jeden krok '+fmt(p.krok/f)+'):',fmt((fromRaw+p.krok)/f))
+   const mx=p.maxKrok??p.krok
+   const n=prompt('Parametr '+code+' · nyní '+fmt(value)+'\nNová hodnota ('+fmt(p.min/f)+'–'+fmt(p.max/f)+', po '+fmt(p.krok/f)+', nejvýš o '+fmt(mx/f)+' najednou):',fmt((fromRaw+p.krok)/f))
    if(n===null){zaloguj('zruseno-zadani');return}
-   const to=Math.round(Number(n.replace(',','.'))*f)
-   smer=to-fromRaw===p.krok?1:fromRaw-to===p.krok?-1:0
-   if(!smer){zaloguj('vic-nez-krok',null,{zadano:n});return alert('Povel může změnit hodnotu jen o jeden krok ('+fmt(p.krok/f)+').')}
+   cil=Math.round(Number(n.replace(',','.'))*f)
+   const d=Math.abs(cil-fromRaw)
+   if(!Number.isFinite(cil)||!d||d%p.krok||d>mx||cil<p.min||cil>p.max){zaloguj('mimo-meze',null,{zadano:n});return alert('Zadejte hodnotu '+fmt(p.min/f)+'–'+fmt(p.max/f)+' po '+fmt(p.krok/f)+', nejvýš o '+fmt(mx/f)+' od současné.')}
   }
   // Pauzu porovnává s časem serveru, ne s hodinami zařízení (ty se mohou o sekundy lišit).
   const zbyva=politika.volnoOd-(politika.cas*1000+Date.now()-politika.nacteno)
   if(zbyva>1000){zaloguj('pauza',null,{zbyva});return alert('Další povel je možný od '+new Date(Date.now()+zbyva).toLocaleTimeString('cs-CZ')+'.')}
-  const plan=K.navrh(politika.politika,code,fromRaw,smer,{posledni:politika.posledni,cas:politika.cas+Math.floor((Date.now()-politika.nacteno)/1000),zkouska:p.zkouska})
-  if(!plan){zaloguj('plan-nepovolen',null,{fromRaw,smer});return alert('Tento krok politika nepovoluje.')}
+  const plan=K.navrh(politika.politika,code,fromRaw,smer,{posledni:politika.posledni,cas:politika.cas+Math.floor((Date.now()-politika.nacteno)/1000),zkouska:p.zkouska,to:cil})
+  if(!plan){zaloguj('plan-nepovolen',null,{fromRaw,cil});return alert('Tento krok politika nepovoluje.')}
   stav(null)
   if(!confirm('Parametr '+code+' · '+fmt(plan.from/f)+' → '+fmt(plan.to/f)+'\n'+(plan.trial?'Dočasná zkouška. Návrat ověří nový odečet.':'Trvalá změna.')+'\nPodepsat v tomto zařízení a odeslat?')){zaloguj('zruseno-potvrzeni');return}
   stav('Odesílám povel do kotle… Nezavírejte aplikaci, může to trvat až 3 minuty.')
