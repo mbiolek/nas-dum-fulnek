@@ -2,6 +2,10 @@
 window.FULNEK_READ52=true;window.ENABLE_DAYS52=true;
 const M=FulnekModel,ok=Number.isFinite,fmt=(n,u='',d=1)=>ok(n)?n.toLocaleString('cs-CZ',{maximumFractionDigits:d})+' '+u:'—',cz=n=>fmt(n,'Kč',0),date=t=>new Date(t).toLocaleString('cs-CZ',{dateStyle:'short',timeStyle:'short'}),esc=s=>String(s??'').replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';')
 const params={
+642:['Začátek dovolené','Dovolená prvního topného okruhu (firmware č. 9).',''],
+643:['Konec dovolené','Poslední den dovolené.',''],
+648:['Provoz o dovolené','Mráz = dům vypnutý s ochranou, Jmenovitý = natopit.',''],
+10000:['Topení podle místností','Kotel dostává nejnižší teplotu v domě (firmware č. 9).',''],
 700:['Režim','Tlačítko druhu provozu na panelu: 1 Automatický (auto), 2 Útlum (měsíc), 3 Komfort (sluníčko), 0 Ochranný (vypnuto, z aplikace nejde).',''],
 710:['Komfort','Referenční teplota při běžném vytápění.','°C'],
 712:['Útlum','Referenční teplota mimo komfortní dobu.','°C'],
@@ -49,7 +53,7 @@ async function sync(push=false,initial=false){
 function load(){try{return JSON.parse(homeVault.getItem(key))||defaults()}catch{return defaults()}}
 function save(note){if(!H30.profile.owner)return;delete host.dataset.dirty;cfg.base=revision;cfg.unsent=true;notice="Místní změny";advice=null;cfg.fires=cfg.fires.slice(-200);cfg.history.unshift([Date.now(),note]);cfg.history=cfg.history.slice(0,200);homeVault.setItem(key,JSON.stringify(cfg));draw()}
 function fresh(id){const [t,n]=data.live[id]||[];return ok(n)&&t<=Date.now()&&Date.now()-t<([8310,8314,8326,8700].includes(+id)?120000:1200000)?n:null}
-const modeName=(k,v)=>!ok(v)?'—':k==700?(['0 · Ochrana','1 · Automatický','2 · Útlum','3 · Komfort'][v]||'—'):k==780?['Vyp','Do útlumu','Do ochrany'][v]||'—':k==726?['Vyp','Zap'][v]||'—':fmt(v,params[k][2],2)
+const modeName=(k,v)=>!ok(v)?'—':k==642||k==643?(v?v%100+'. '+Math.floor(v/100)+'.':'vypnuto'):k==648?['Mráz','Redukovaný','Jmenovitý'][v]||'—':k==10000?['Vyp','Zap'][v]||'—':k==700?(['0 · Ochrana','1 · Automatický','2 · Útlum','3 · Komfort'][v]||'—'):k==780?['Vyp','Do útlumu','Do ochrany'][v]||'—':k==726?['Vyp','Zap'][v]||'—':fmt(v,params[k][2],2)
 function room(k,metric='temp'){const r=data.ht47[k],age=Date.now()-Date.parse(r?.[metric+'_ts']);return age>=0&&age<(r?.usb?900000:9000000)&&ok(r[metric])?r[metric]:null}
 function planning(){
  const a=['prizemi','patro'],hum=a.map(k=>room(k,'rh')),actual=a.map(k=>room(k))

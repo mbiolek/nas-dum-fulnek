@@ -15,8 +15,13 @@ const uloz=z=>idb('readwrite',s=>s.put(z,'toto'))
 const smaz=()=>idb('readwrite',s=>s.delete('toto'))
 async function rpc(name,args){const {data,error}=await window.H30.c.rpc(name,args);if(error)throw error;return data}
 // Diagnostický log do ro1.app_log (jen vlastník, bez klíčů a podpisů). Chyba logu nikdy nezastaví povel.
-const REZIM700=['Ochranný','Automatický','Útlum','Komfort']
-const CACHE_VERZE='1.0.52-r12',RELACE=Math.random().toString(36).slice(2,10)
+const REZIM700=['Ochranný','Automatický','Útlum','Komfort'],DOVOLENA=['Mráz','Redukovaný','Jmenovitý'],VYPZAP=['Vyp','Zap']
+// Datum dovolené: hodnota MMDD (1224 = 24. 12.), 0 = vypnuto.
+const datum=v=>v?v%100+'. '+Math.floor(v/100)+'.':'vypnuto'
+function zDatumu(t){t=t.trim();if(t===''||t==='0'||/^vyp/i.test(t))return 0;const m=/^(\d{1,2})\.\s*(\d{1,2})\.?$/.exec(t);return m?Number(m[2])*100+Number(m[1]):NaN}
+const platneDatum=v=>v===0||Number.isInteger(v)&&v%100>=1&&v%100<=[31,29,31,30,31,30,31,31,30,31,30,31][Math.floor(v/100)-1]
+const popisHodnoty=(code,v,f)=>code===700?REZIM700[v]||fmt(v):code===642||code===643?datum(v):code===648?DOVOLENA[v]||fmt(v):code===10000?VYPZAP[v]||fmt(v):fmt(v/f)
+const CACHE_VERZE='1.0.52-r13',RELACE=Math.random().toString(36).slice(2,10)
 export function zaloguj(krok,zprava=null,data=null){try{window.H30?.c?.rpc('rw1_log',{relace:RELACE,krok,zprava:zprava&&String(zprava).slice(0,300),data}).then(()=>{},()=>{})}catch{}}
 async function volej(body,ms=150000){
  const user=window.H30,{data,error}=await user.c.auth.getSession()
@@ -65,11 +70,15 @@ export async function request(code,value,hotovo){
   if(!p.zkouska){
    const mx=p.maxKrok??p.krok
    // 700 je volba režimu (1 Automatický, 2 Útlum, 3 Komfort). 0 Ochranný firmware č. 8 nepřijme.
-   const n=code===700?prompt('Parametr 700 · Provozní režim · nyní '+(REZIM700[value]||value)+'\nZadejte číslo:\n1 = Automatický (na panelu auto, podle programu)\n2 = Útlum (na panelu měsíc, trvale teplota 712)\n3 = Komfort (na panelu sluníčko, trvale teplota 710)',value===3?'1':'3')
+   const n=code===642||code===643?prompt('Parametr '+code+' · '+(code===642?'Začátek':'Konec')+' dovolené · nyní '+datum(value)+'\nZadejte datum jako 24.12. (bez roku), nebo 0 pro vypnutí:',value?datum(value).replace('. ','.'):'')
+    :code===648?prompt('Parametr 648 · Provoz o dovolené · nyní '+(DOVOLENA[value]||value)+'\nZadejte číslo: 0 Mráz (dům vypnutý, jen ochrana), 1 Redukovaný (útlum 712), 2 Jmenovitý (komfort 710, natopit):',value===0?'2':'0')
+    :code===10000?prompt('Parametr 10000 · Topení podle místností · nyní '+(VYPZAP[value]||value)+'\nZadejte 1 pro zapnutí (kotel dostává nejnižší teplotu v domě), 0 pro vypnutí:',value?'0':'1')
+    :code===700?prompt('Parametr 700 · Provozní režim · nyní '+(REZIM700[value]||value)+'\nZadejte číslo:\n1 = Automatický (na panelu auto, podle programu)\n2 = Útlum (na panelu měsíc, trvale teplota 712)\n3 = Komfort (na panelu sluníčko, trvale teplota 710)',value===3?'1':'3')
     :prompt('Parametr '+code+' · nyní '+fmt(value)+'\nNová hodnota ('+fmt(p.min/f)+'–'+fmt(p.max/f)+', po '+fmt(p.krok/f)+', nejvýš o '+fmt(mx/f)+' najednou):',fmt((fromRaw+p.krok)/f))
    if(n===null){zaloguj('zruseno-zadani');return}
-   cil=Math.round(Number(n.replace(',','.'))*f)
+   cil=code===642||code===643?zDatumu(n):Math.round(Number(n.replace(',','.'))*f)
    const d=Math.abs(cil-fromRaw)
+   if((code===642||code===643)&&!platneDatum(cil)){zaloguj('mimo-meze',null,{zadano:n});return alert('Zadejte platné datum jako 24.12., nebo 0 pro vypnutí dovolené.')}
    if(!Number.isFinite(cil)||!d||d%p.krok||d>mx||cil<p.min||cil>p.max){zaloguj('mimo-meze',null,{zadano:n});return alert('Zadejte hodnotu '+fmt(p.min/f)+'–'+fmt(p.max/f)+' po '+fmt(p.krok/f)+', nejvýš o '+fmt(mx/f)+' od současné.')}
   }
   // Pauzu porovnává s časem serveru, ne s hodinami zařízení (ty se mohou o sekundy lišit).
@@ -78,7 +87,7 @@ export async function request(code,value,hotovo){
   const plan=K.navrh(politika.politika,code,fromRaw,smer,{posledni:politika.posledni,cas:politika.cas+Math.floor((Date.now()-politika.nacteno)/1000),zkouska:p.zkouska,to:cil})
   if(!plan){zaloguj('plan-nepovolen',null,{fromRaw,cil});return alert('Tento krok politika nepovoluje.')}
   stav(null)
-  const popis=v=>code===700?REZIM700[v]||fmt(v):fmt(v/f)
+  const popis=v=>popisHodnoty(code,v,f)
   if(!confirm('Parametr '+code+' · '+popis(plan.from)+' → '+popis(plan.to)+'\n'+(plan.trial?'Dočasná zkouška. Návrat ověří nový odečet.':'Trvalá změna.')+'\nPodepsat v tomto zařízení a odeslat?')){zaloguj('zruseno-potvrzeni');return}
   stav('Odesílám povel do kotle… Nezavírejte aplikaci, může to trvat až 3 minuty.')
   // Platnost povelu (120 s) počítá až od potvrzení, ne od otevření dialogu.
