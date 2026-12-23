@@ -16,7 +16,7 @@ const smaz=()=>idb('readwrite',s=>s.delete('toto'))
 async function rpc(name,args){const {data,error}=await window.H30.c.rpc(name,args);if(error)throw error;return data}
 // Diagnostický log do ro1.app_log (jen vlastník, bez klíčů a podpisů). Chyba logu nikdy nezastaví povel.
 const REZIM700=['Ochranný','Automatický','Útlum','Komfort']
-const CACHE_VERZE='1.0.52-r11',RELACE=Math.random().toString(36).slice(2,10)
+const CACHE_VERZE='1.0.52-r12',RELACE=Math.random().toString(36).slice(2,10)
 export function zaloguj(krok,zprava=null,data=null){try{window.H30?.c?.rpc('rw1_log',{relace:RELACE,krok,zprava:zprava&&String(zprava).slice(0,300),data}).then(()=>{},()=>{})}catch{}}
 async function volej(body,ms=150000){
  const user=window.H30,{data,error}=await user.c.auth.getSession()
@@ -65,7 +65,7 @@ export async function request(code,value,hotovo){
   if(!p.zkouska){
    const mx=p.maxKrok??p.krok
    // 700 je volba režimu (1 Automatický, 2 Útlum, 3 Komfort). 0 Ochranný firmware č. 8 nepřijme.
-   const n=code===700?prompt('Parametr 700 · Provozní režim · nyní '+(REZIM700[value]||value)+'\nZadejte číslo: 1 Automatický (podle programu), 2 Útlum (trvale útlumová teplota 712), 3 Komfort (trvale komfortní teplota 710):',value===3?'1':'3')
+   const n=code===700?prompt('Parametr 700 · Provozní režim · nyní '+(REZIM700[value]||value)+'\nZadejte číslo:\n1 = Automatický (na panelu auto, podle programu)\n2 = Útlum (na panelu měsíc, trvale teplota 712)\n3 = Komfort (na panelu sluníčko, trvale teplota 710)',value===3?'1':'3')
     :prompt('Parametr '+code+' · nyní '+fmt(value)+'\nNová hodnota ('+fmt(p.min/f)+'–'+fmt(p.max/f)+', po '+fmt(p.krok/f)+', nejvýš o '+fmt(mx/f)+' najednou):',fmt((fromRaw+p.krok)/f))
    if(n===null){zaloguj('zruseno-zadani');return}
    cil=Math.round(Number(n.replace(',','.'))*f)
