@@ -96,7 +96,10 @@ function gas(){
 }
 function draw(){
  if(!host?.isConnected||!H30.profile.owner)return
+ // Rozbalené sekce zůstanou rozbalené i po překreslení (např. po povelu RW1).
+ const otevrene=new Set([...host.querySelectorAll('details[open]>summary')].map(x=>x.textContent.split(' · ')[0])),y=scrollY
  host.innerHTML=(view==='gas'?gas():view==='home'?quick():panel())+remotePanel()+(view==='heating'?group('Podepsaný odečet RW1','<label>Parametr<select data-code>'+Object.entries(params).map(([k,[name]])=>'<option value="'+k+'" '+(k==='710'?'selected':'')+'>'+k+' · '+esc(name)+'</option>').join('')+'</select></label>'+(window.FULNEK_READ52===true?btn('read52','Ověřit odečet'):'<small>Čeká na ověření RO2 a přístupových pravidel.</small>')+'<p data-result role="status"></p>')+group('Historie povelů RW1','<p data-hist52>Povely z tohoto účtu se načtou na vyžádání.</p>'+btn('hist52','Načíst historii')):'')
+ if(otevrene.size){for(const d of host.querySelectorAll('details'))if(otevrene.has(d.querySelector(':scope>summary')?.textContent.split(' · ')[0]))d.open=true;scrollTo(0,y)}
 }
 async function actions(e){
  const k=e.target.closest('[data-do]')?.dataset.do;if(!k||!H30.profile.owner)return
