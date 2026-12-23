@@ -14,6 +14,9 @@ const nacti=()=>idb('readonly',s=>s.get('toto'))
 const uloz=z=>idb('readwrite',s=>s.put(z,'toto'))
 const smaz=()=>idb('readwrite',s=>s.delete('toto'))
 async function rpc(name,args){const {data,error}=await window.H30.c.rpc(name,args);if(error)throw error;return data}
+// Diagnostický log do ro1.app_log (jen vlastník, bez klíčů a podpisů). Chyba logu nikdy nezastaví povel.
+const CACHE_VERZE='1.0.52-r9',RELACE=Math.random().toString(36).slice(2,10)
+export function zaloguj(krok,zprava=null,data=null){try{window.H30?.c?.rpc('rw1_log',{relace:RELACE,krok,zprava:zprava&&String(zprava).slice(0,300),data}).then(()=>{},()=>{})}catch{}}
 async function volej(body,ms=150000){
  const user=window.H30,{data,error}=await user.c.auth.getSession()
  if(error||!data?.session||user!==window.H30||!owner())throw Error('Přihlášení vypršelo.')
@@ -46,40 +49,44 @@ function stav(text){
 }
 export async function request(code,value,hotovo){
  if(!owner()||!window.FULNEK_RW1?.includes(code)||!Number.isFinite(value))return
- if(probiha)return alert('Povel se právě odesílá. Počkejte na výsledek.')
+ if(probiha){zaloguj('druhy-stisk',null,{code});return alert('Povel se právě odesílá. Počkejte na výsledek.')}
+ zaloguj('start',null,{code,value,verze:CACHE_VERZE})
  stav('Připravuji povel…')
  try{
   const z=await nacti()
   if(!z)return alert('Toto zařízení není přidané pro povely. Přidejte ho v Nastavení › Uživatelé, oprávnění a zařízení.')
   await pripravit()
   const p=politika?.politika?.parametry?.[code]
+  zaloguj('politika',null,{zamceno:politika?.politika?.zamceno,kody:Object.keys(politika?.politika?.parametry||{}),posledni:politika?.posledni,cas:politika?.cas,volnoOd:politika?.volnoOd,hodiny:Date.now()})
   if(!p)return alert(ZPRAVY.locked)
   const f=p.faktor,fromRaw=Math.round(value*f)
   let smer=0
   if(!p.zkouska){
    const n=prompt('Parametr '+code+' · nyní '+fmt(value)+'\nNová hodnota (o jeden krok '+fmt(p.krok/f)+'):',fmt((fromRaw+p.krok)/f))
-   if(n===null)return
+   if(n===null){zaloguj('zruseno-zadani');return}
    const to=Math.round(Number(n.replace(',','.'))*f)
    smer=to-fromRaw===p.krok?1:fromRaw-to===p.krok?-1:0
-   if(!smer)return alert('Povel může změnit hodnotu jen o jeden krok ('+fmt(p.krok/f)+').')
+   if(!smer){zaloguj('vic-nez-krok',null,{zadano:n});return alert('Povel může změnit hodnotu jen o jeden krok ('+fmt(p.krok/f)+').')}
   }
   // Pauzu porovnává s časem serveru, ne s hodinami zařízení (ty se mohou o sekundy lišit).
   const zbyva=politika.volnoOd-(politika.cas*1000+Date.now()-politika.nacteno)
-  if(zbyva>1000)return alert('Další povel je možný od '+new Date(Date.now()+zbyva).toLocaleTimeString('cs-CZ')+'.')
+  if(zbyva>1000){zaloguj('pauza',null,{zbyva});return alert('Další povel je možný od '+new Date(Date.now()+zbyva).toLocaleTimeString('cs-CZ')+'.')}
   const plan=K.navrh(politika.politika,code,fromRaw,smer,{posledni:politika.posledni,cas:politika.cas+Math.floor((Date.now()-politika.nacteno)/1000),zkouska:p.zkouska})
-  if(!plan)return alert('Tento krok politika nepovoluje.')
+  if(!plan){zaloguj('plan-nepovolen',null,{fromRaw,smer});return alert('Tento krok politika nepovoluje.')}
   stav(null)
-  if(!confirm('Parametr '+code+' · '+fmt(plan.from/f)+' → '+fmt(plan.to/f)+'\n'+(plan.trial?'Dočasná zkouška. Návrat ověří nový odečet.':'Trvalá změna.')+'\nPodepsat v tomto zařízení a odeslat?'))return
+  if(!confirm('Parametr '+code+' · '+fmt(plan.from/f)+' → '+fmt(plan.to/f)+'\n'+(plan.trial?'Dočasná zkouška. Návrat ověří nový odečet.':'Trvalá změna.')+'\nPodepsat v tomto zařízení a odeslat?')){zaloguj('zruseno-potvrzeni');return}
   stav('Odesílám povel do kotle… Nezavírejte aplikaci, může to trvat až 3 minuty.')
   // Platnost povelu (120 s) počítá až od potvrzení, ne od otevření dialogu.
   plan.until=politika.cas+Math.floor((Date.now()-politika.nacteno)/1000)+115
   const vlastnik=await K.otevrit(z,await rpc('rw1_device_unlock',{dev:z.id}))
   const grant=await K.podepsat(vlastnik,K.povel(plan))
   // Společná lhůta pro odeslání i výsledek. Po ní se nic znovu neodesílá; povel uzavře server nebo dohled v DB.
+  zaloguj('odesilam',null,{seq:plan.seq,until:plan.until,from:plan.from,to:plan.to,trial:plan.trial})
   const r=await K.prubeh(volej,{op:'odeslat',grant:K.bHex(grant),device:z.id,sig:await K.podpisZarizeni(z.klic,grant,z.id)})
+  zaloguj('vysledek',r.status,{id:r.id,reason:r.reason,puvodni:r.puvodni,http:r.http,value:r.value,vyprselo:r.vyprselo})
   const duvod=[r.puvodni,r.reason].filter(Boolean).join(', ')
   alert((ZPRAVY[r.status]||NEJISTE)+(duvod?'\n(Důvod: '+duvod+')':''))
- }catch(e){alert(/zablokované|Přihlášení/.test(e?.message||'')?e.message:NEJISTE)}
+ }catch(e){zaloguj('chyba',e?.message||String(e));alert(/zablokované|Přihlášení/.test(e?.message||'')?e.message:NEJISTE)}
  finally{stav(null);hotovo?.()}
 }
 
