@@ -21,7 +21,7 @@ const datum=v=>v?v%100+'. '+Math.floor(v/100)+'.':'vypnuto'
 function zDatumu(t){t=t.trim();if(t===''||t==='0'||/^vyp/i.test(t))return 0;const m=/^(\d{1,2})\.\s*(\d{1,2})\.?$/.exec(t);return m?Number(m[2])*100+Number(m[1]):NaN}
 const platneDatum=v=>v===0||Number.isInteger(v)&&v%100>=1&&v%100<=[31,29,31,30,31,30,31,31,30,31,30,31][Math.floor(v/100)-1]
 const popisHodnoty=(code,v,f)=>code===700?REZIM700[v]||fmt(v):code===642||code===643?datum(v):code===648?DOVOLENA[v]||fmt(v):code===10000?VYPZAP[v]||fmt(v):fmt(v/f)
-const CACHE_VERZE='1.0.52-r13',RELACE=Math.random().toString(36).slice(2,10)
+const CACHE_VERZE='1.0.52-r15',RELACE=Math.random().toString(36).slice(2,10)
 export function zaloguj(krok,zprava=null,data=null){try{window.H30?.c?.rpc('rw1_log',{relace:RELACE,krok,zprava:zprava&&String(zprava).slice(0,300),data}).then(()=>{},()=>{})}catch{}}
 async function volej(body,ms=150000){
  const user=window.H30,{data,error}=await user.c.auth.getSession()
@@ -103,6 +103,64 @@ export async function request(code,value,hotovo){
  }catch(e){zaloguj('chyba',e?.message||String(e));alert(/zablokované|Přihlášení/.test(e?.message||'')?e.message:NEJISTE)}
  finally{stav(null);hotovo?.()}
 }
+
+// Etapa 5: povel bez dialogu (pro plán návratu). Počká na pauzu serveru, při změně hodnoty jednou zopakuje s aktuální.
+const spi=ms=>new Promise(r=>setTimeout(r,ms))
+const casServeru=()=>politika.cas+Math.floor((Date.now()-politika.nacteno)/1000)
+async function povelTiche(z,code,fromRaw,cil){
+ for(let pokus=0;pokus<2;pokus++){
+  if(fromRaw===cil)return 'verified'
+  await pripravit()
+  const zbyva=politika.volnoOd-(politika.cas*1000+Date.now()-politika.nacteno)
+  if(zbyva>0){stav('Čekám na pauzu mezi povely…');await spi(zbyva+1500);await pripravit()}
+  const plan=K.navrh(politika.politika,code,fromRaw,0,{posledni:politika.posledni,cas:casServeru(),to:cil})
+  if(!plan)return 'locked'
+  stav('Odesílám povel '+code+' ('+popisHodnoty(code,fromRaw,1)+' → '+popisHodnoty(code,cil,1)+')… Nezavírejte aplikaci.')
+  const vlastnik=await K.otevrit(z,await rpc('rw1_device_unlock',{dev:z.id}))
+  const grant=await K.podepsat(vlastnik,K.povel(plan))
+  const r=await K.prubeh(volej,{op:'odeslat',grant:K.bHex(grant),device:z.id,sig:await K.podpisZarizeni(z.klic,grant,z.id)})
+  zaloguj('plan-povel',r.status,{code,from:fromRaw,to:cil,id:r.id,value:r.value})
+  if(r.status==='stale'&&Number.isFinite(r.value)){fromRaw=Math.round(r.value);continue}
+  return r.status
+ }
+ return 'stale'
+}
+const mmdd=t=>{const d=new Date(t);return (d.getMonth()+1)*100+d.getDate()}
+// Naplánovat návrat: dovolená od dneška do dne příjezdu v režimu Mráz (642, 643, 648) a předem podepsaný povel
+// 648 → Jmenovitý na čas začátku natápění. Ten uloží server a odešle ho plánovač (etapa 5).
+export async function naplanovatNavrat({prijezd,start,hodnoty,hotovo}){
+ if(!owner())return
+ if(probiha)return alert('Povel se právě odesílá. Počkejte na výsledek.')
+ zaloguj('plan-start',null,{prijezd,start,verze:CACHE_VERZE})
+ stav('Připravuji plán…')
+ try{
+  const z=await nacti()
+  if(!z)return alert('Toto zařízení není přidané pro povely. Přidejte ho v Nastavení › Uživatelé, oprávnění a zařízení.')
+  await pripravit()
+  const par=politika?.politika?.parametry||{}
+  if(!par[642]||!par[643]||!par[648])return alert('Plán návratu potřebuje firmware č. 9 a politiku s dovolenou (642, 643, 648).')
+  if(![642,643,648].every(c=>Number.isFinite(hodnoty[c])))return alert('Chybí aktuální hodnoty dovolené z kotle. Zkuste to za několik minut.')
+  const kon=mmdd(prijezd),zac=mmdd(Date.now()),fmtCas=t=>new Date(t).toLocaleString('cs-CZ',{weekday:'short',day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'})
+  stav(null)
+  if(!confirm('Plán návratu · podepsat v tomto zařízení\n\n1. Dovolená od dneška ('+datum(zac)+') do dne příjezdu ('+datum(kon)+'), dům v režimu Mráz (jen ochrana).\n2. '+fmtCas(start)+' kotel začne natápět (provoz o dovolené → Jmenovitý).\n3. Příjezd '+fmtCas(prijezd)+'. Po půlnoci dovolená skončí a dál jede program kotle.\n\nOdeslat tři povely teď a uložit povel k natopení?'))return zaloguj('plan-zruseno')
+  for(const [code,cil] of [[648,0],[643,kon],[642,zac]]){
+   const st=await povelTiche(z,code,Math.round(hodnoty[code]),cil)
+   if(st!=='verified')return alert('Povel '+code+': '+(ZPRAVY[st]||NEJISTE)+'\nPlán nebyl dokončen.')
+  }
+  await pripravit()
+  // Plánovač běží každou minutu; until = začátek minuty + 115 s, takže povel odejde v minutě začátku natápění.
+  const posun=casServeru()-Math.floor(Date.now()/1000),until=Math.floor((Math.floor(start/1000)+posun)/60)*60+115
+  const plan={seq:politika.posledni+10,until,code:648,from:0,to:2,lo:0,hi:2,step:2,trial:0}
+  const vlastnik=await K.otevrit(z,await rpc('rw1_device_unlock',{dev:z.id}))
+  const grant=await K.podepsat(vlastnik,K.povel(plan))
+  const r=await volej({op:'naplanovat',grant:K.bHex(grant),device:z.id,sig:await K.podpisZarizeni(z.klic,grant,z.id)},30000)
+  zaloguj('plan-ulozen',r.status,{id:r.id,reason:r.reason,until})
+  alert(r.status==='planned'?'Dovolená nastavena. Natápění začne '+fmtCas(start)+' (povel uložen na serveru).':'Dovolená nastavena, ale povel k natopení server neuložil ('+(r.reason||r.status)+'). Natopte ručně: 648 → 2.')
+ }catch(e){zaloguj('plan-chyba',e?.message||String(e));alert(NEJISTE)}
+ finally{stav(null);hotovo?.()}
+}
+export async function plany(){const r=await volej({op:'plany'},20000).catch(()=>null);return r?.status==='ok'?r.plany:null}
+export async function zrusitPlan(id){const r=await volej({op:'zrusit-plan',id},20000).catch(()=>null);return r?.status==='cancelled'}
 
 // Správa zařízení (Nastavení › Uživatelé, oprávnění a zařízení). node a button jsou pomocníci z gate52.js, vzhled zůstává stejný.
 export async function zarizeni(host,{node,button}){
