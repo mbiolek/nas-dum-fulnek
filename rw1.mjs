@@ -21,7 +21,7 @@ const datum=v=>v?v%100+'. '+Math.floor(v/100)+'.':'vypnuto'
 function zDatumu(t){t=t.trim();if(t===''||t==='0'||/^vyp/i.test(t))return 0;const m=/^(\d{1,2})\.\s*(\d{1,2})\.?$/.exec(t);return m?Number(m[2])*100+Number(m[1]):NaN}
 const platneDatum=v=>v===0||Number.isInteger(v)&&v%100>=1&&v%100<=[31,29,31,30,31,30,31,31,30,31,30,31][Math.floor(v/100)-1]
 const popisHodnoty=(code,v,f)=>code===700?REZIM700[v]||fmt(v):code===642||code===643?datum(v):code===648?DOVOLENA[v]||fmt(v):code===10000?VYPZAP[v]||fmt(v):fmt(v/f)
-const CACHE_VERZE='1.0.52-r12',RELACE=Math.random().toString(36).slice(2,10)
+const CACHE_VERZE='1.0.52-r13',RELACE=Math.random().toString(36).slice(2,10)
 export function zaloguj(krok,zprava=null,data=null){try{window.H30?.c?.rpc('rw1_log',{relace:RELACE,krok,zprava:zprava&&String(zprava).slice(0,300),data}).then(()=>{},()=>{})}catch{}}
 async function volej(body,ms=150000){
  const user=window.H30,{data,error}=await user.c.auth.getSession()
@@ -73,7 +73,7 @@ export async function request(code,value,hotovo){
    const n=code===642||code===643?prompt('Parametr '+code+' · '+(code===642?'Začátek':'Konec')+' dovolené · nyní '+datum(value)+'\nZadejte datum jako 24.12. (bez roku), nebo 0 pro vypnutí:',value?datum(value).replace('. ','.'):'')
     :code===648?prompt('Parametr 648 · Provoz o dovolené · nyní '+(DOVOLENA[value]||value)+'\nZadejte číslo: 0 Mráz (dům vypnutý, jen ochrana), 1 Redukovaný (útlum 712), 2 Jmenovitý (komfort 710, natopit):',value===0?'2':'0')
     :code===10000?prompt('Parametr 10000 · Topení podle místností · nyní '+(VYPZAP[value]||value)+'\nZadejte 1 pro zapnutí (kotel dostává nejnižší teplotu v domě), 0 pro vypnutí:',value?'0':'1')
-    :code===700?prompt('Parametr 700 · Provozní režim · nyní '+(REZIM700[value]||value)+'\nZadejte číslo: 1 Automatický (podle programu), 2 Útlum (trvale útlumová teplota 712), 3 Komfort (trvale komfortní teplota 710):',value===3?'1':'3')
+    :code===700?prompt('Parametr 700 · Provozní režim · nyní '+(REZIM700[value]||value)+'\nZadejte číslo:\n1 = Automatický (na panelu auto, podle programu)\n2 = Útlum (na panelu měsíc, trvale teplota 712)\n3 = Komfort (na panelu sluníčko, trvale teplota 710)',value===3?'1':'3')
     :prompt('Parametr '+code+' · nyní '+fmt(value)+'\nNová hodnota ('+fmt(p.min/f)+'–'+fmt(p.max/f)+', po '+fmt(p.krok/f)+', nejvýš o '+fmt(mx/f)+' najednou):',fmt((fromRaw+p.krok)/f))
    if(n===null){zaloguj('zruseno-zadani');return}
    cil=code===642||code===643?zDatumu(n):Math.round(Number(n.replace(',','.'))*f)
