@@ -9,3 +9,12 @@
 .sm52 .krok52{display:grid;grid-template-columns:1fr 56px auto 56px;gap:8px;align-items:center;margin:8px 0 12px}.sm52 .krok52 b{font-size:18px;text-align:center;min-width:72px}
 .sm52 .prov52{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}.sm52 .prov52 b{text-align:right}
 @media (prefers-color-scheme:dark){.sm52 .stav52{background:#123d2c;color:#d3f2e1}.sm52 .stav52.pozor{background:#3d2f10;color:#f6e1b0}.sm52 .stav52.chyba{background:#43181399;color:#f7c9c2}.sm52 .chips52 span{background:#ffffff1a}}
+
+.sm52 .k52{display:block;width:100%;height:auto;margin:6px 0 10px}.sm52 .k52 .t52{font:600 12px system-ui;fill:currentColor;text-anchor:middle}.sm52 .k52 .m52{font-weight:500;opacity:.8}
+.sm52 .k52 .tr52{fill:none;stroke-width:7;stroke-linecap:round;stroke-linejoin:round;opacity:.55}.sm52 .k52 .tok52{fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-dasharray:2 12;opacity:.9;animation:tok52 1s linear infinite}.sm52 .k52 .plyn52{stroke:#fff3c4;animation-duration:1.6s}
+.sm52 .k52 .kotel52{fill:#eef3f2;stroke:#9fb5b2}.sm52 .k52 .okno52{fill:#1b2427}.sm52 .k52 .rad52{fill:#cfd9d8;opacity:.35}.sm52 .k52 .tuv52{fill:#9fb9c9;opacity:.5}.sm52 .k52 .horka52{fill:#f08a4b;opacity:.9}
+.sm52 .k52 .kotel52+rect+text,.sm52 .k52 .kotel52~text{fill:currentColor}.sm52 .k52 .plamen52{transform-box:fill-box;transform-origin:50% 100%}.sm52 .k52 .plamen52 path{transform-box:fill-box;transform-origin:50% 100%;animation:plamen52 .45s ease-in-out infinite alternate}
+.sm52 .k52 .vlna52{fill:none;stroke:#ffb26b;stroke-width:2.5;stroke-linecap:round;opacity:0;animation:vlna52 1.8s ease-out infinite}.sm52 .k52.off52{filter:grayscale(1);opacity:.6}
+@keyframes tok52{to{stroke-dashoffset:-14}}@keyframes plamen52{from{transform:scale(1,1)}to{transform:scale(.92,.82)}}@keyframes vlna52{0%{opacity:0;transform:translateY(6px)}40%{opacity:.9}100%{opacity:0;transform:translateY(-12px)}}
+@media (prefers-reduced-motion:reduce){.sm52 .k52 *{animation:none!important}.sm52 .k52 .vlna52{opacity:.7}}
+@media (prefers-color-scheme:dark){.sm52 .k52 .kotel52{fill:#24343a;stroke:#5d7a7e}}
