@@ -108,7 +108,7 @@ function prehled(){
  const smi=window.FULNEK_RW1?.includes(700),dov=window.FULNEK_RW1?.includes(648),plan2=serverPlany?.find(x=>['waiting','running','sent'].includes(x.status))
  const natapi=plan2?.code===700&&r700===3
  const ovladani=smi?'<div class="ovl52">'+btn('r700-1','Program',r700===1&&!dovolena)+btn('r700-3',natapi?'Natápí':'Komfort',r700===3&&!dovolena)+btn('r700-2','Útlum',r700===2&&!dovolena)
-  +btn('natopit','Natopit',natapi)+(dov?(dovolena?btn('dovkonec','Zapnout')+btn('dovkonec','Dovolená do '+modeName(643,k),true):btn('vypnout','Vypnout')+btn('odjezd','Dovolená')):'')+'</div>':''
+  +btn('natopit','Natopit',natapi)+btn('vikend','Víkend')+(dov?(dovolena?btn('dovkonec','Zapnout')+btn('dovkonec','Dovolená do '+modeName(643,k),true):btn('vypnout','Vypnout')+btn('odjezd','Dovolená')):'')+'</div>':''
  const teplota=smi&&window.FULNEK_RW1.includes(710)&&ok(komf)?'<div class="krok52"><span>Komfortní teplota</span>'+btn('k710-','−')+'<b>'+fmt(komf,'°C')+'</b>'+btn('k710+','+')+'</div>':''
  const akce=dov?'<div class="chips">'+btn('plan','Naplánovat návrat')+'</div>':''
  const pp=posledniPovel,plan=serverPlany?.find(x=>['waiting','running','sent'].includes(x.status))
@@ -179,7 +179,7 @@ async function actions(e){
  const hotovo=()=>{nactiPovel();nactiPlany();draw()}
  if(k.startsWith('r700-')){const cil=+k.slice(5),v=fresh(700);if(!ok(v))return alert('Chybí čerstvá hodnota režimu z kotle. Zkuste to za několik minut.');if(cil===v)return;(await import('./rw1.mjs')).request(700,v,hotovo,cil);return}
  if(k==='k710-'||k==='k710+'){const v=fresh(710);if(!ok(v))return alert('Chybí čerstvá hodnota z kotle.');(await import('./rw1.mjs')).request(710,v,hotovo,v+(k==='k710+'?0.5:-0.5));return}
- if(['odjezd','dovkonec','vypnout','natopit'].includes(k)){const R=await import('./rw1.mjs');R[{odjezd:'odjezd',dovkonec:'ukoncitDovolenou',vypnout:'vypnout',natopit:'natopit'}[k]]({hodnoty:{642:poslední(642),643:poslední(643),648:poslední(648),700:fresh(700)},hotovo});return}
+ if(['odjezd','dovkonec','vypnout','natopit','vikend'].includes(k)){const R=await import('./rw1.mjs');R[{odjezd:'odjezd',dovkonec:'ukoncitDovolenou',vypnout:'vypnout',natopit:'natopit',vikend:'vikend'}[k]]({hodnoty:{642:poslední(642),643:poslední(643),648:poslední(648),700:fresh(700)},hotovo});return}
  if(k==='hist52'){const el=host.querySelector('[data-hist52]');el.textContent='Načítám…';try{await (await import('./rw1.mjs')).historie(el)}catch{el.textContent='Historie není dostupná.'}return}
  const dest=host.querySelector('#action52');if(k==='plan')dest?.closest('details')?.setAttribute('open','')
  if(k==='read52'){
