@@ -53,7 +53,7 @@ function stav(text){
  if(!probiha){probiha=document.createElement('div');probiha.setAttribute('role','status');probiha.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;padding:14px 18px;border-radius:12px;background:#12343b;color:#fff;font-weight:600;box-shadow:0 4px 18px #0006';document.body.append(probiha)}
  probiha.textContent=text
 }
-export async function request(code,value,hotovo){
+export async function request(code,value,hotovo,predvolba=null){
  if(!owner()||!window.FULNEK_RW1?.includes(code)||!Number.isFinite(value))return
  if(probiha){zaloguj('druhy-stisk',null,{code});return alert('Povel se právě odesílá. Počkejte na výsledek.')}
  zaloguj('start',null,{code,value,verze:CACHE_VERZE})
@@ -70,7 +70,7 @@ export async function request(code,value,hotovo){
   if(!p.zkouska){
    const mx=p.maxKrok??p.krok
    // 700 je volba režimu (1 Automatický, 2 Útlum, 3 Komfort). 0 Ochranný firmware č. 8 nepřijme.
-   const n=code===642||code===643?prompt('Parametr '+code+' · '+(code===642?'Začátek':'Konec')+' dovolené · nyní '+datum(value)+'\nZadejte datum jako 24.12. (bez roku), nebo 0 pro vypnutí:',value?datum(value).replace('. ','.'):'')
+   const n=predvolba!=null?String(predvolba):code===642||code===643?prompt('Parametr '+code+' · '+(code===642?'Začátek':'Konec')+' dovolené · nyní '+datum(value)+'\nZadejte datum jako 24.12. (bez roku), nebo 0 pro vypnutí:',value?datum(value).replace('. ','.'):'')
     :code===648?prompt('Parametr 648 · Provoz o dovolené · nyní '+(DOVOLENA[value]||value)+'\nZadejte číslo: 0 Mráz (dům vypnutý, jen ochrana), 1 Redukovaný (útlum 712), 2 Jmenovitý (komfort 710, natopit):',value===0?'2':'0')
     :code===10000?prompt('Parametr 10000 · Topení podle místností · nyní '+(VYPZAP[value]||value)+'\nZadejte 1 pro zapnutí (kotel dostává nejnižší teplotu v domě), 0 pro vypnutí:',value?'0':'1')
     :code===700?prompt('Parametr 700 · Provozní režim · nyní '+(REZIM700[value]||value)+'\nZadejte číslo:\n1 = Automatický (na panelu auto, podle programu)\n2 = Útlum (na panelu měsíc, trvale teplota 712)\n3 = Komfort (na panelu sluníčko, trvale teplota 710)',value===3?'1':'3')
@@ -159,6 +159,46 @@ export async function naplanovatNavrat({prijezd,start,hodnoty,hotovo}){
  }catch(e){zaloguj('plan-chyba',e?.message||String(e));alert(NEJISTE)}
  finally{stav(null);hotovo?.()}
 }
+// Odjíždíme: dovolená od dneška do zadaného dne (642, 643) a provoz během ní (648). Ukončení: 642 a 643 na 0.
+async function retez(povely,hotovo,zprava){
+ if(!owner())return
+ if(probiha)return alert('Povel se právě odesílá. Počkejte na výsledek.')
+ try{
+  const z=await nacti()
+  if(!z)return alert('Toto zařízení není přidané pro povely. Přidejte ho v Nastavení › Uživatelé, oprávnění a zařízení.')
+  for(const [code,od,cil] of povely){
+   if(!Number.isFinite(od))return alert('Chybí aktuální hodnota '+code+' z kotle. Zkuste to za několik minut.')
+   const st=await povelTiche(z,code,Math.round(od),cil)
+   if(st!=='verified')return alert('Povel '+code+': '+(ZPRAVY[st]||NEJISTE)+'\nNastavení nebylo dokončeno.')
+  }
+  alert(zprava)
+ }catch(e){zaloguj('retez-chyba',e?.message||String(e));alert(NEJISTE)}
+ finally{stav(null);hotovo?.()}
+}
+export async function odjezd({hodnoty,hotovo}){
+ if(!owner())return
+ await pripravit()
+ const par=politika?.politika?.parametry||{}
+ if(!par[642]||!par[643]||!par[648])return alert('Dovolená potřebuje firmware č. 9 a politiku s parametry 642, 643 a 648.')
+ const n=prompt('Odjíždíme · dovolená začne dnes\nZadejte poslední den dovolené (den příjezdu) jako 2.1.:','')
+ if(n===null)return
+ const kon=zDatumu(n)
+ if(!kon||!platneDatum(kon))return alert('Zadejte platné datum jako 2.1.')
+ const pr=prompt('Provoz během dovolené:\n0 = Mráz (dům vypnutý, jen ochrana proti mrazu)\n1 = Útlum (teplota 712)','0')
+ if(pr===null)return
+ const p=Number(pr)
+ if(p!==0&&p!==1)return alert('Zadejte 0 nebo 1.')
+ const zac=mmdd(Date.now())
+ if(!confirm('Dovolená od dneška ('+datum(zac)+') do '+datum(kon)+', provoz '+(p?'Útlum':'Mráz')+'.\nOdeslat tři povely (648, 643, 642)? Trvá to několik minut.'))return
+ zaloguj('odjezd',null,{kon,p})
+ await retez([[648,hodnoty[648],p],[643,hodnoty[643],kon],[642,hodnoty[642],zac]],hotovo,'Dovolená nastavena do '+datum(kon)+'. Natopení před příjezdem nastavíte tlačítkem Naplánovat návrat.')
+}
+export async function ukoncitDovolenou({hodnoty,hotovo}){
+ if(!owner()||!confirm('Ukončit dovolenou hned (642 a 643 → vypnuto)? Kotel se vrátí ke svému programu.'))return
+ zaloguj('dovolena-konec')
+ await retez([[642,hodnoty[642],0],[643,hodnoty[643],0]],hotovo,'Dovolená ukončena. Kotel jede podle svého programu.')
+}
+export async function povely(){return await rpc('rw1_commands')}
 export async function plany(){const r=await volej({op:'plany'},20000).catch(()=>null);return r?.status==='ok'?r.plany:null}
 export async function zrusitPlan(id){const r=await volej({op:'zrusit-plan',id},20000).catch(()=>null);return r?.status==='cancelled'}
 
