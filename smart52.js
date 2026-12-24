@@ -108,11 +108,12 @@ function prehled(){
  const smi=window.FULNEK_RW1?.includes(700),dov=window.FULNEK_RW1?.includes(648),plan2=serverPlany?.find(x=>['waiting','running','sent'].includes(x.status))
  const natapi=plan2?.code===700&&r700===3
  const ovladani=smi?'<div class="ovl52">'+btn('r700-1','Program',r700===1&&!dovolena)+btn('r700-3',natapi?'Natápí':'Komfort',r700===3&&!dovolena)+btn('r700-2','Útlum',r700===2&&!dovolena)
-  +btn('natopit','Natopit',natapi)+btn('vikend','Víkend')+(dov?(dovolena?btn('dovkonec','Zapnout')+btn('dovkonec','Dovolená do '+modeName(643,k),true):btn('vypnout','Vypnout')+btn('odjezd','Dovolená')):'')+'</div>':''
+  +btn('natopit','Natopit',natapi)+btn('vikend',serverRada?'Víkend do '+dm(serverRada.az):'Víkend',!!serverRada)+(dov?(dovolena?btn('dovkonec','Zapnout')+btn('dovkonec','Dovolená do '+modeName(643,k),true):btn('vypnout','Vypnout')+btn('odjezd','Dovolená')):'')+'</div>':''
  const teplota=smi&&window.FULNEK_RW1.includes(710)&&ok(komf)?'<div class="krok52"><span>Komfortní teplota</span>'+btn('k710-','−')+'<b>'+fmt(komf,'°C')+'</b>'+btn('k710+','+')+'</div>':''
  const akce=dov?'<div class="chips">'+btn('plan','Naplánovat návrat')+'</div>':''
  const pp=posledniPovel,plan=serverPlany?.find(x=>['waiting','running','sent'].includes(x.status))
  const povely='<div class="line52 prov52"><span>Poslední povel</span><b>'+(pp?esc((params[pp.code]?.[0]||pp.code)+': '+modeName(pp.code,pp.from)+' → '+modeName(pp.code,pp.to)):'—')+'<small>'+(pp?esc(pred(Date.parse(pp.sent))+' · '+(STAV_POVELU[pp.final]||'probíhá')):'')+'</small></b></div>'
+  +(serverRada?'<div class="line52 prov52"><span>Víkend</span><b>'+esc('do '+dm(serverRada.az))+'<small>'+esc(serverRada.dalsi?'další Komfort '+date((serverRada.dalsi-115)*1000):'bez dalšího Komfortu')+(serverRada.posledni?.status==='skipped'?' · naposledy vynecháno ('+(DUVOD_RADY[serverRada.posledni.result]||serverRada.posledni.result)+')':'')+'</small></b></div>':'')
   +'<div class="line52 prov52"><span>Naplánováno</span><b>'+(plan?esc('natápění '+date((plan.until-115)*1000)):'nic')+'<small>'+(plan?esc(STAV_PLANU[plan.status]||plan.status):'')+'</small></b></div>'
  return '<div class="stav52 '+barva+'"><small>Kotel teď</small><h2>'+esc(co)+'</h2><p>'+esc(kdo+(faze&&!dovolena?' · '+faze:''))+'</p>'+kotelSvg({spojeni,mod,voda:fresh(8310),zpat:fresh(8314),cerpadlo:fresh(8304)===1,tuv:/TUV|vod/i.test(stavKotle),mist:['Patro '+fmt(room('patro'),'°C'),'Přízemí '+fmt(room('prizemi'),'°C')]})+ovladani+(!spojeni&&posledni?'<small>Poslední údaj '+esc(pred(posledni))+'</small>':'')+'</div>'
   +grid(mist)+modelInfo()+teplota+akce+(smi?'':'<small>Ovládání kotle je jen na zařízení přidaném pro povely (Nastavení › Uživatelé, oprávnění a zařízení).</small>')+povely
@@ -203,7 +204,9 @@ async function actions(e){
  cfg.off=k==='off';cfg.mode=cfg.off?2:k==='on'?0:Number(k);save(cfg.off?'Návrh vypnutí prostoru':names[cfg.mode])
 }
 // Etapa 5: plán návratu do kotle (dovolená 642/643/648 a předem podepsané natopení 648 → Jmenovitý).
-let serverPlany=null
+let serverPlany=null,serverRada=null
+const dm=t=>{const [,m,d]=String(t).split('-').map(Number);return d+'. '+m+'.'}
+const DUVOD_RADY={dovolena:'dovolená nebo vypnuto','bez-dat':'chybí čerstvé údaje z kotle',hotovo:'už zapnuto','bez-komfortu':'Komfort ten den nezapnul Víkend',rucne:'ruční volba má přednost','rezim-2':'ručně útlum','rezim-3':'už komfort','rezim-0':'ochranný režim'}
 const poslední=k=>{const v=data.live[k];return v&&ok(v[1])?v[1]:null}
 function zacatek(){
  const a=['prizemi','patro'],hum=a.map(k=>room(k,'rh')),actual=a.map(k=>room(k)),m=M.learn(data.rooms,context.diary,data.weather,cfg.fires)
@@ -218,8 +221,8 @@ async function kotliNavrat(){
  const R=await import('./rw1.mjs')
  await R.naplanovatNavrat({prijezd:cfg.plan.when,start,hodnoty:{642:poslední(642),643:poslední(643),648:poslední(648)},hotovo:()=>{nactiPlany();draw()}})
 }
-async function nactiPlany(){if(!window.FULNEK_RW1?.includes(648))return;try{serverPlany=await (await import('./rw1.mjs')).plany();if(host?.isConnected&&view==='home')draw()}catch{}}
-const STAV_PLANU={waiting:'čeká',running:'odesílá se',sent:'odesláno, ověřuje se',verified:'provedeno a ověřeno',failed:'nepovedlo se',cancelled:'zrušeno',expired:'prošlé'}
+async function nactiPlany(){if(!window.FULNEK_RW1?.includes(648))return;try{const R=await import('./rw1.mjs');serverPlany=await R.plany();serverRada=R.aktivniRada();if(host?.isConnected&&view==='home')draw()}catch{}}
+const STAV_PLANU={waiting:'čeká',running:'odesílá se',sent:'odesláno, ověřuje se',verified:'provedeno a ověřeno',failed:'nepovedlo se',cancelled:'zrušeno',expired:'prošlé',skipped:'vynecháno'}
 function planKotle(){
  const p=serverPlany?.find(x=>['waiting','running','sent'].includes(x.status))||serverPlany?.[0]
  if(!p)return ''
