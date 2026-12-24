@@ -20,3 +20,5 @@
 @media (prefers-color-scheme:dark){.sm52 .k52 .kotel52{fill:#24343a;stroke:#5d7a7e}}
 .sm52 .ovl52{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:4px}.sm52 .ovl52 button{min-height:46px;padding:8px 4px;font-size:14px;background:#ffffff26;color:inherit;border:1px solid #ffffff40}.sm52 .ovl52 button[aria-pressed=true]{background:#ffcf80;color:#34382f;border-color:#ffcf80}
 @media (prefers-color-scheme:light){.sm52 .ovl52 button{background:#ffffffb3;border-color:#0000001a}}
+
+.model52{margin:10px 0}.model52 summary{cursor:pointer;font-weight:600;padding:6px 0}.model52 small{display:block;opacity:.8}

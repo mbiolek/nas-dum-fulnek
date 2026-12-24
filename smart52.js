@@ -115,7 +115,18 @@ function prehled(){
  const povely='<div class="line52 prov52"><span>Poslední povel</span><b>'+(pp?esc((params[pp.code]?.[0]||pp.code)+': '+modeName(pp.code,pp.from)+' → '+modeName(pp.code,pp.to)):'—')+'<small>'+(pp?esc(pred(Date.parse(pp.sent))+' · '+(STAV_POVELU[pp.final]||'probíhá')):'')+'</small></b></div>'
   +'<div class="line52 prov52"><span>Naplánováno</span><b>'+(plan?esc('natápění '+date((plan.until-115)*1000)):'nic')+'<small>'+(plan?esc(STAV_PLANU[plan.status]||plan.status):'')+'</small></b></div>'
  return '<div class="stav52 '+barva+'"><small>Kotel teď</small><h2>'+esc(co)+'</h2><p>'+esc(kdo+(faze&&!dovolena?' · '+faze:''))+'</p>'+kotelSvg({spojeni,mod,voda:fresh(8310),zpat:fresh(8314),cerpadlo:fresh(8304)===1,tuv:/TUV|vod/i.test(stavKotle),mist:['Patro '+fmt(room('patro'),'°C'),'Přízemí '+fmt(room('prizemi'),'°C')]})+ovladani+(!spojeni&&posledni?'<small>Poslední údaj '+esc(pred(posledni))+'</small>':'')+'</div>'
-  +grid(mist)+teplota+akce+(smi?'':'<small>Ovládání kotle je jen na zařízení přidaném pro povely (Nastavení › Uživatelé, oprávnění a zařízení).</small>')+povely
+  +grid(mist)+modelInfo()+teplota+akce+(smi?'':'<small>Ovládání kotle je jen na zařízení přidaném pro povely (Nastavení › Uživatelé, oprávnění a zařízení).</small>')+povely
+}
+// Etapa 6: odhad modelu domu. Jen informace, nic nezapisuje. Bez nasazené migrace 17 se nezobrazí.
+let model52=null
+async function nactiModel(){try{model52=await H30.rpc('model52');if(host?.isConnected&&view==='home'&&!host.dataset.dirty)draw()}catch{model52=null}}
+function modelInfo(){
+ const m=model52?.mistnosti;if(!Array.isArray(m)||!m.length)return ''
+ const jm={prizemi:'Přízemí',patro:'Patro'},doba=h=>h<1?Math.max(5,Math.round(h*60/5)*5)+' min':Math.floor(h)+' h'+(Math.round(h%1*60)>=5?' '+Math.round(h%1*60)+' min':'')
+ const r=m.map(x=>{const n=+x.n7||0,ch=Number.isFinite(+x.chyba7)&&n>=10?' · přesnost ±'+(+x.chyba7).toFixed(1).replace('.',',')+' °C ('+n+' úseků)':' · přesnost se teprve měří'
+  const nat=Number.isFinite(+x.natopeni_h)&&x.natopeni_h!==null?'22 °C asi za '+doba(+x.natopeni_h):'22 °C už má nebo odhad chybí'
+  return '<div class="line52"><div><b>'+esc(jm[x.room]||x.room)+'</b><small>'+esc(nat+ch)+'</small></div></div>'}).join('')
+ return '<details class="model52"><summary>Odhad modelu domu</summary>'+r+'<small>Model se učí z měření a nic nezapisuje do kotle.</small></details>'
 }
 async function nactiPovel(){try{const h=await (await import('./rw1.mjs')).povely();posledniPovel=h?.[0]||null;if(host?.isConnected&&view==='home'&&!host.dataset.dirty)draw()}catch{}}
 function quick(){
@@ -275,7 +286,7 @@ async function mount(page,ctx){
  }catch{alert('Neplatný soubor odečtů.')}
  };host.onclick=actions;host.onsubmit=submit;host.oninput=()=>host.dataset.dirty="1"
  data={daily:[],live:{},ht47:{},rooms:{},weather:[],series:{},months:[]};draw()
- if(page==='home'||page==='heating')import('./rw1.mjs').then(m=>m.pripravit()).then(z=>{nactiPlany();if(page==='home')nactiPovel();if(z&&epoch===seq&&!host.dataset.dirty)draw()}).catch(()=>{})
+ if(page==='home'||page==='heating')import('./rw1.mjs').then(m=>m.pripravit()).then(z=>{nactiPlany();if(page==='home'){nactiPovel();nactiModel()}if(z&&epoch===seq&&!host.dataset.dirty)draw()}).catch(()=>{})
  let query=async name=>{try{return await H30.rpc(name)}catch{return null}}
  let [history,live,status]=await Promise.all([getData(),query('live'),query('status35')])
  if(epoch!==seq)return; sync(false,true)
