@@ -263,7 +263,7 @@ async function mount(page,ctx){
  view=page;context=ctx;cfg=load();revision=null;notice="";advice=null
  host=document.createElement('section');host.className='sm52'
  if(page==='heating')document.querySelector('#heatingPanel .heatHead')?.after(host)
- else{const v=document.getElementById('view'),w=document.getElementById('ndfWeatherPanel');if(page==='home'&&w&&w.parentElement===v?.parentElement)w.before(host);else v.prepend(host)}
+ else{const v=document.getElementById('view'),w=document.getElementById('ndfWeatherPanel');if(page==='home'&&w&&w.parentElement===v?.parentElement)w.after(host);else v.prepend(host)}
  host.onchange=async e=>{
  if(e.target.id!=='archive52')return
  const file=e.target.files[0];if(!file||file.size>8192)return
