@@ -5,20 +5,32 @@
   "start_url": "/nas-dum-fulnek/",
   "scope": "/nas-dum-fulnek/",
   "display": "standalone",
-  "background_color": "#0b191d",
+  "background_color": "#183b45",
   "theme_color": "#183b45",
   "icons": [
     {
-      "src": "icon-house-v12-192.png",
+      "src": "icon-house-v13-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icon-house-v12-512.png",
+      "src": "icon-house-v13-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "icon-house-v13-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icon-house-v13-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "lang": "cs"
