@@ -21,7 +21,7 @@ const datum=v=>v?v%100+'. '+Math.floor(v/100)+'.':'vypnuto'
 function zDatumu(t){t=t.trim();if(t===''||t==='0'||/^vyp/i.test(t))return 0;const m=/^(\d{1,2})\.\s*(\d{1,2})\.?$/.exec(t);return m?Number(m[2])*100+Number(m[1]):NaN}
 const platneDatum=v=>v===0||Number.isInteger(v)&&v%100>=1&&v%100<=[31,29,31,30,31,30,31,31,30,31,30,31][Math.floor(v/100)-1]
 const popisHodnoty=(code,v,f)=>code===700?REZIM700[v]||fmt(v):code===642||code===643?datum(v):code===648?DOVOLENA[v]||fmt(v):code===10000?VYPZAP[v]||fmt(v):fmt(v/f)
-const CACHE_VERZE='1.0.52-r19',RELACE=Math.random().toString(36).slice(2,10)
+const CACHE_VERZE='1.0.52-r20',RELACE=Math.random().toString(36).slice(2,10)
 export function zaloguj(krok,zprava=null,data=null){try{window.H30?.c?.rpc('rw1_log',{relace:RELACE,krok,zprava:zprava&&String(zprava).slice(0,300),data}).then(()=>{},()=>{})}catch{}}
 async function volej(body,ms=150000){
  const user=window.H30,{data,error}=await user.c.auth.getSession()
@@ -223,19 +223,84 @@ export async function natopit({hodnoty,hotovo}){
  zaloguj('natopit',null,{h})
  await komfortDo(hodnoty,hotovo,()=>Math.floor((casServeru()+h*3600)/60)*60+115,'natopit')
 }
-// Víkend ve všední den: program kotle se od víkendu liší jen ranním útlumem 7:30–12:00
-// (8741, ověřeno 18.–24. 12.). Komfort hned a ve 12:00 zpět na Program, dál topí program.
-export const VIKEND_KONEC=12
-export async function vikend({hodnoty,hotovo}){
+// Víkend na období (migrace 18): každý všední den od–do Komfort 7:30–12:00 a pak zpět na Program.
+// Program kotle se od víkendu liší jen ranním útlumem 7:30–12:00 (8741, ověřeno 18.–24. 12.).
+// Telefon podepíše předem celou řadu: pokusy o Komfort po 30 min (zapne se i po návratu z výletu) a návrat ve 12:00.
+// Server nic nepodepisuje, jen přeskočí: při dovolené nebo Vypnout, když není Program, a návrat, když Komfort nezapnul Víkend.
+export const VIKEND={komfort:[[7,30],[8,0],[8,30],[9,0],[9,30],[10,0],[10,30],[11,0],[11,30]],navrat:[12,0],dnu:21,predem:6*60000,mezera:100}
+const isoDen=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')
+const zIso=t=>{const [y,m,d]=t.split('-').map(Number);return new Date(y,m-1,d)}
+const denMesic=d=>d.getDate()+'. '+(d.getMonth()+1)+'.'
+let posledniRady=null
+export const aktivniRada=()=>posledniRady?.find(r=>r.status==='active')||null
+// Časy řady (ms) pro všední dny v období; bez minulých pokusů a bez návratu v den, kdy už žádný pokus nezbyl.
+export function casyVikendu(od,az,ted=Date.now()){
+ const out=[]
+ for(let d=zIso(od);d<=zIso(az);d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1)){
+  if(d.getDay()===0||d.getDay()===6)continue
+  const at=([h,m])=>new Date(d.getFullYear(),d.getMonth(),d.getDate(),h,m).getTime()
+  const k=VIKEND.komfort.map(at).filter(t=>t-ted>=VIKEND.predem)
+  if(!k.length)continue
+  for(const t of k)out.push({t,from:1,to:3})
+  out.push({t:at(VIKEND.navrat),from:3,to:1})
+ }
+ return out
+}
+function vyberObdobi(){
+ return new Promise(ok=>{
+  const dnes=new Date(),max=new Date(dnes.getFullYear(),dnes.getMonth(),dnes.getDate()+VIKEND.dnu-1)
+  const dlg=document.createElement('dialog');dlg.className='vikend52'
+  dlg.innerHTML='<form method="dialog"><h3>Víkend na období</h3><p>Ve všední dny Komfort 7:30–12:00, pak dál program kotle jako o víkendu. Když mezitím vypnete topení nebo nastavíte dovolenou, Víkend ty dny vynechá a potom pokračuje.</p>'
+   +'<label>Od <input type="date" name="od" required></label><label>Do (včetně) <input type="date" name="az" required></label>'
+   +'<div class="ovl52"><button value="ne" formnovalidate>Zpět</button><button value="ano">Nastavit</button></div></form>'
+  const [od,az]=dlg.querySelectorAll('input')
+  od.value=od.min=isoDen(dnes);az.min=isoDen(dnes);od.max=az.max=isoDen(max)
+  az.value=isoDen(new Date(dnes.getFullYear(),dnes.getMonth(),dnes.getDate()+(dnes.getDay()===5?3:dnes.getDay()===6?2:dnes.getDay()===0?1:0)))
+  od.onchange=()=>{az.min=od.value;if(az.value<od.value)az.value=od.value}
+  dlg.onclose=()=>{const v=dlg.returnValue==='ano'&&od.value&&az.value&&az.value>=od.value?{od:od.value,az:az.value}:null;dlg.remove();ok(v)}
+  document.body.append(dlg);dlg.showModal()
+ })
+}
+export async function vikend({hotovo}){
  if(!owner())return
  if(probiha)return alert('Povel se právě odesílá. Počkejte na výsledek.')
- const d=new Date(),den=d.getDay()
- if(den===0||den===6)return alert('Dnes je víkend. Program kotle už topí jako o víkendu.')
- if(d.getHours()>=VIKEND_KONEC)return alert('Odpoledne a večer topí program stejně jako o víkendu. Tlačítko pomůže ráno do 12:00.')
- if(!confirm('Víkendový režim: Komfort hned a ve '+VIKEND_KONEC+':00 zpět na Program?\nPovel na návrat se podepíše teď a uloží na serveru.'))return
- zaloguj('vikend',null,{})
- const konec=new Date(d.getFullYear(),d.getMonth(),d.getDate(),VIKEND_KONEC,0,0)
- await komfortDo(hodnoty,hotovo,()=>Math.floor(konec.getTime()/1000/60)*60+115,'vikend')
+ const a=aktivniRada()
+ if(a){
+  if(!confirm('Víkend běží do '+denMesic(zIso(a.az))+(a.dalsi?' (další Komfort '+dt((a.dalsi-115)*1000)+')':'')+'.\nZrušit celé období? Kotel pojede podle svého programu.'))return
+  const r=await volej({op:'zrusit-radu',id:a.id},20000).catch(()=>null)
+  zaloguj('vikend-zrusit',r?.status)
+  alert(r?.status==='cancelled'?'Víkend zrušen. Kotel jede podle svého programu.':'Zrušení se nepodařilo. Zkuste to znovu.')
+  return hotovo?.()
+ }
+ const v=await vyberObdobi()
+ if(!v)return
+ stav('Připravuji Víkend…')
+ try{
+  const z=await nacti()
+  if(!z)return alert('Toto zařízení není přidané pro povely. Přidejte ho v Nastavení › Uživatelé, oprávnění a zařízení.')
+  await pripravit()
+  if(!politika?.politika?.parametry?.[700])return alert('Režim 700 není v politice serveru povolený.')
+  const casy=casyVikendu(v.od,v.az)
+  if(!casy.length)return alert('V tomto období už není žádné všední dopoledne. Víkendy topí program kotle sám.')
+  const dny=casy.filter(x=>x.to===1).length
+  stav(null)
+  if(!confirm('Víkend od '+denMesic(zIso(v.od))+' do '+denMesic(zIso(v.az))+' · '+dny+(dny===1?' všední den':dny<5?' všední dny':' všedních dnů')+'.\nKaždý z nich Komfort od 7:30 (nebo po návratu dopoledne) a ve 12:00 zpět na Program.\n\nPodepsat teď '+casy.length+' povelů a uložit je na serveru?'))return zaloguj('vikend-zruseno')
+  stav('Podepisuji '+casy.length+' povelů…')
+  const posun=casServeru()-Math.floor(Date.now()/1000)
+  const vlastnik=await K.otevrit(z,await rpc('rw1_device_unlock',{dev:z.id}))
+  const plany=[]
+  for(const [i,x] of casy.entries()){
+   const until=Math.floor((Math.floor(x.t/1000)+posun)/60)*60+115
+   const grant=await K.podepsat(vlastnik,K.povel({seq:politika.posledni+10+i*VIKEND.mezera,until,code:700,from:x.from,to:x.to,lo:1,hi:3,step:2,trial:0}))
+   plany.push({grant:K.bHex(grant),sig:await K.podpisZarizeni(z.klic,grant,z.id)})
+  }
+  stav('Ukládám Víkend na serveru…')
+  const r=await volej({op:'naplanovat-radu',device:z.id,od:v.od,az:v.az,plany},60000)
+  zaloguj('vikend-rada',r.status,{reason:r.reason,pocet:plany.length,od:v.od,az:v.az})
+  const proc={'jina-rada':'už běží jiný Víkend',poradi:'mezitím přišel jiný povel, zkuste to znovu',cas:'období je moc daleko nebo moc blízko',obdobi:'neplatné období'}
+  alert(r.status==='planned'?'Víkend nastaven do '+denMesic(zIso(v.az))+'. První Komfort '+dt(casy[0].t)+'.':'Víkend se neuložil ('+(proc[r.reason]||r.reason||r.status)+').')
+ }catch(e){zaloguj('vikend-chyba',e?.message||String(e));alert(NEJISTE)}
+ finally{stav(null);hotovo?.()}
 }
 async function komfortDo(hodnoty,hotovo,konec,druh){
  try{
@@ -258,7 +323,7 @@ async function komfortDo(hodnoty,hotovo,konec,druh){
  finally{stav(null);hotovo?.()}
 }
 export async function povely(){return await rpc('rw1_commands')}
-export async function plany(){const r=await volej({op:'plany'},20000).catch(()=>null);return r?.status==='ok'?r.plany:null}
+export async function plany(){const r=await volej({op:'plany'},20000).catch(()=>null);if(r?.status==='ok')posledniRady=Array.isArray(r.rady)?r.rady:null;return r?.status==='ok'?r.plany:null}
 export async function zrusitPlan(id){const r=await volej({op:'zrusit-plan',id},20000).catch(()=>null);return r?.status==='cancelled'}
 
 // Správa zařízení (Nastavení › Uživatelé, oprávnění a zařízení). node a button jsou pomocníci z gate52.js, vzhled zůstává stejný.

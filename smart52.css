@@ -23,3 +23,11 @@
 
 .model52{margin:10px 0}.model52 summary{cursor:pointer;font-weight:600;padding:6px 0}.model52 small{display:block;opacity:.8}
 .ovl52 button:last-child:nth-child(3n+1){grid-column:1/-1}
+dialog.vikend52{max-width:min(92vw,420px);border:0;border-radius:16px;padding:18px;background:#1f2a2e;color:#f4f1ea;box-shadow:0 10px 40px #0008}
+dialog.vikend52::backdrop{background:#0009}
+dialog.vikend52 h3{margin:0 0 8px}dialog.vikend52 p{margin:0 0 12px;font-size:14px;line-height:1.4;opacity:.9}
+dialog.vikend52 label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0;font-weight:600}
+dialog.vikend52 input{font:inherit;padding:8px;border-radius:10px;border:1px solid #ffffff40;background:#ffffff1a;color:inherit;color-scheme:dark}
+dialog.vikend52 .ovl52{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+dialog.vikend52 button{min-height:46px;border-radius:12px;font:inherit;font-weight:600;border:1px solid #ffffff40;background:#ffffff26;color:inherit}
+dialog.vikend52 button[value=ano]{background:#ffcf80;color:#34382f;border-color:#ffcf80}
