@@ -198,6 +198,46 @@ export async function ukoncitDovolenou({hodnoty,hotovo}){
  zaloguj('dovolena-konec')
  await retez([[642,hodnoty[642],0],[643,hodnoty[643],0]],hotovo,'Dovolená ukončena. Kotel jede podle svého programu.')
 }
+// Vypnout: dovolená v režimu Mráz od dneška, konec za 30 dní (lze změnit). Zapnout = Ukončit dovolenou.
+export async function vypnout({hodnoty,hotovo}){
+ if(!owner())return
+ await pripravit()
+ const par=politika?.politika?.parametry||{}
+ if(!par[642]||!par[643]||!par[648])return alert('Vypnutí potřebuje firmware č. 9 a politiku s parametry 642, 643 a 648.')
+ const d=new Date(Date.now()+30*86400000),n=prompt('Vypnout topení (režim Mráz, dům chrání jen ochrana proti mrazu).\nTeplá voda jede dál. Zapnete tlačítkem Zapnout.\nNejpozději do (den.měsíc.):',d.getDate()+'.'+(d.getMonth()+1)+'.')
+ if(n===null)return
+ const kon=zDatumu(n)
+ if(!kon||!platneDatum(kon))return alert('Zadejte platné datum jako 2.1.')
+ zaloguj('vypnout',null,{kon})
+ await retez([[648,hodnoty[648],0],[643,hodnoty[643],kon],[642,hodnoty[642],mmdd(Date.now())]],hotovo,'Topení vypnuto (Mráz) nejpozději do '+datum(kon)+'. Zapnete tlačítkem Zapnout.')
+}
+// Natopit: Komfort hned (700 → 3) a předem podepsaný návrat na Program (700 → 1) za zvolený počet hodin, odešle ho plánovač.
+export async function natopit({hodnoty,hotovo}){
+ if(!owner())return
+ if(probiha)return alert('Povel se právě odesílá. Počkejte na výsledek.')
+ const n=prompt('Natopit · Komfort hned, potom zpět na Program.\nNa kolik hodin (1–8)?','2')
+ if(n===null)return
+ const h=Number(String(n).replace(',','.'))
+ if(!(h>=1&&h<=8))return alert('Zadejte 1 až 8 hodin.')
+ if(!confirm('Komfort hned a za '+h+' h zpět na Program?\nPovel na návrat se podepíše teď a uloží na serveru.'))return
+ zaloguj('natopit',null,{h})
+ try{
+  const z=await nacti()
+  if(!z)return alert('Toto zařízení není přidané pro povely. Přidejte ho v Nastavení › Uživatelé, oprávnění a zařízení.')
+  if(!Number.isFinite(hodnoty[700]))return alert('Chybí aktuální hodnota režimu z kotle. Zkuste to za několik minut.')
+  const st=await povelTiche(z,700,Math.round(hodnoty[700]),3)
+  if(st!=='verified')return alert('Povel 700: '+(ZPRAVY[st]||NEJISTE))
+  await pripravit()
+  const until=Math.floor((casServeru()+h*3600)/60)*60+115
+  const plan={seq:politika.posledni+10,until,code:700,from:3,to:1,lo:1,hi:3,step:2,trial:0}
+  const vlastnik=await K.otevrit(z,await rpc('rw1_device_unlock',{dev:z.id}))
+  const grant=await K.podepsat(vlastnik,K.povel(plan))
+  const r=await volej({op:'naplanovat',grant:K.bHex(grant),device:z.id,sig:await K.podpisZarizeni(z.klic,grant,z.id)},30000)
+  zaloguj('natopit-plan',r.status,{id:r.id,reason:r.reason,until})
+  alert(r.status==='planned'?'Komfort zapnut. Návrat na Program '+new Date((until-115)*1000).toLocaleTimeString('cs-CZ',{hour:'2-digit',minute:'2-digit'})+'.':'Komfort zapnut, ale návrat na Program se neuložil ('+(r.reason==='jiny-plan'?'už čeká jiný plán':r.reason||r.status)+'). Vraťte ho ručně tlačítkem Program.')
+ }catch(e){zaloguj('natopit-chyba',e?.message||String(e));alert(NEJISTE)}
+ finally{stav(null);hotovo?.()}
+}
 export async function povely(){return await rpc('rw1_commands')}
 export async function plany(){const r=await volej({op:'plany'},20000).catch(()=>null);return r?.status==='ok'?r.plany:null}
 export async function zrusitPlan(id){const r=await volej({op:'zrusit-plan',id},20000).catch(()=>null);return r?.status==='cancelled'}
