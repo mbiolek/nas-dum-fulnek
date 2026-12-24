@@ -21,7 +21,7 @@ const datum=v=>v?v%100+'. '+Math.floor(v/100)+'.':'vypnuto'
 function zDatumu(t){t=t.trim();if(t===''||t==='0'||/^vyp/i.test(t))return 0;const m=/^(\d{1,2})\.\s*(\d{1,2})\.?$/.exec(t);return m?Number(m[2])*100+Number(m[1]):NaN}
 const platneDatum=v=>v===0||Number.isInteger(v)&&v%100>=1&&v%100<=[31,29,31,30,31,30,31,31,30,31,30,31][Math.floor(v/100)-1]
 const popisHodnoty=(code,v,f)=>code===700?REZIM700[v]||fmt(v):code===642||code===643?datum(v):code===648?DOVOLENA[v]||fmt(v):code===10000?VYPZAP[v]||fmt(v):fmt(v/f)
-const CACHE_VERZE='1.0.52-r18',RELACE=Math.random().toString(36).slice(2,10)
+const CACHE_VERZE='1.0.52-r19',RELACE=Math.random().toString(36).slice(2,10)
 export function zaloguj(krok,zprava=null,data=null){try{window.H30?.c?.rpc('rw1_log',{relace:RELACE,krok,zprava:zprava&&String(zprava).slice(0,300),data}).then(()=>{},()=>{})}catch{}}
 async function volej(body,ms=150000){
  const user=window.H30,{data,error}=await user.c.auth.getSession()
@@ -221,21 +221,40 @@ export async function natopit({hodnoty,hotovo}){
  if(!(h>=1&&h<=8))return alert('Zadejte 1 až 8 hodin.')
  if(!confirm('Komfort hned a za '+h+' h zpět na Program?\nPovel na návrat se podepíše teď a uloží na serveru.'))return
  zaloguj('natopit',null,{h})
+ await komfortDo(hodnoty,hotovo,()=>Math.floor((casServeru()+h*3600)/60)*60+115,'natopit')
+}
+// Víkend ve všední den: program kotle se od víkendu liší jen ranním útlumem 7:30–12:00
+// (8741, ověřeno 18.–24. 12.). Komfort hned a ve 12:00 zpět na Program, dál topí program.
+export const VIKEND_KONEC=12
+export async function vikend({hodnoty,hotovo}){
+ if(!owner())return
+ if(probiha)return alert('Povel se právě odesílá. Počkejte na výsledek.')
+ const d=new Date(),den=d.getDay()
+ if(den===0||den===6)return alert('Dnes je víkend. Program kotle už topí jako o víkendu.')
+ if(d.getHours()>=VIKEND_KONEC)return alert('Odpoledne a večer topí program stejně jako o víkendu. Tlačítko pomůže ráno do 12:00.')
+ if(!confirm('Víkendový režim: Komfort hned a ve '+VIKEND_KONEC+':00 zpět na Program?\nPovel na návrat se podepíše teď a uloží na serveru.'))return
+ zaloguj('vikend',null,{})
+ const konec=new Date(d.getFullYear(),d.getMonth(),d.getDate(),VIKEND_KONEC,0,0)
+ await komfortDo(hodnoty,hotovo,()=>Math.floor(konec.getTime()/1000/60)*60+115,'vikend')
+}
+async function komfortDo(hodnoty,hotovo,konec,druh){
  try{
   const z=await nacti()
   if(!z)return alert('Toto zařízení není přidané pro povely. Přidejte ho v Nastavení › Uživatelé, oprávnění a zařízení.')
   if(!Number.isFinite(hodnoty[700]))return alert('Chybí aktuální hodnota režimu z kotle. Zkuste to za několik minut.')
-  const st=await povelTiche(z,700,Math.round(hodnoty[700]),3)
-  if(st!=='verified')return alert('Povel 700: '+(ZPRAVY[st]||NEJISTE))
+  if(Math.round(hodnoty[700])!==3){
+   const st=await povelTiche(z,700,Math.round(hodnoty[700]),3)
+   if(st!=='verified')return alert('Povel 700: '+(ZPRAVY[st]||NEJISTE))
+  }
   await pripravit()
-  const until=Math.floor((casServeru()+h*3600)/60)*60+115
+  const until=konec()
   const plan={seq:politika.posledni+10,until,code:700,from:3,to:1,lo:1,hi:3,step:2,trial:0}
   const vlastnik=await K.otevrit(z,await rpc('rw1_device_unlock',{dev:z.id}))
   const grant=await K.podepsat(vlastnik,K.povel(plan))
   const r=await volej({op:'naplanovat',grant:K.bHex(grant),device:z.id,sig:await K.podpisZarizeni(z.klic,grant,z.id)},30000)
-  zaloguj('natopit-plan',r.status,{id:r.id,reason:r.reason,until})
-  alert(r.status==='planned'?'Komfort zapnut. Návrat na Program '+new Date((until-115)*1000).toLocaleTimeString('cs-CZ',{hour:'2-digit',minute:'2-digit'})+'.':'Komfort zapnut, ale návrat na Program se neuložil ('+(r.reason==='jiny-plan'?'už čeká jiný plán':r.reason||r.status)+'). Vraťte ho ručně tlačítkem Program.')
- }catch(e){zaloguj('natopit-chyba',e?.message||String(e));alert(NEJISTE)}
+  zaloguj(druh+'-plan',r.status,{id:r.id,reason:r.reason,until})
+  alert(r.status==='planned'?'Komfort zapnut. Návrat na Program '+new Date((until-115)*1000).toLocaleTimeString('cs-CZ',{hour:'2-digit',minute:'2-digit'})+'.':'Komfort zapnut, ale návrat na Program se neuložil ('+(r.reason==='jiny-plan'?'už čeká jiný plán':r.reason==='cas'?'čas návratu je moc blízko':r.reason||r.status)+'). Vraťte ho ručně tlačítkem Program.')
+ }catch(e){zaloguj(druh+'-chyba',e?.message||String(e));alert(NEJISTE)}
  finally{stav(null);hotovo?.()}
 }
 export async function povely(){return await rpc('rw1_commands')}
