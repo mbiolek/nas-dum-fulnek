@@ -543,7 +543,7 @@ document.addEventListener('click',ev=>{
 });
 
 if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>status('Offline režim není dostupný.'));
-window.addEventListener('online',flush);window.addEventListener('pageshow',()=>{snapshot(false);void flush()});window.addEventListener('storage',e=>{if(e.key==='ndf30.'+B)snapshot(false)});document.addEventListener('visibilitychange',()=>{if(!document.hidden){snapshot(false);void flush()}});$('syncNow').onclick=()=>{if(!cloud){navigate('backup');cloudMessage('Zadej e-mail a heslo ke cloudu.');$('email').scrollIntoView({block:'center'});$('email').focus()}else void flush()};$('appVersion').textContent='Verze 1.0.52';initNavigation();render();snapshot(false);void flush();
+window.addEventListener('online',flush);window.addEventListener('pageshow',()=>{snapshot(false);void flush()});window.addEventListener('storage',e=>{if(e.key==='ndf30.'+B)snapshot(false)});document.addEventListener('visibilitychange',()=>{if(!document.hidden){snapshot(false);void flush()}});$('syncNow').onclick=()=>{if(!cloud){navigate('backup');cloudMessage('Zadej e-mail a heslo ke cloudu.');$('email').scrollIntoView({block:'center'});$('email').focus()}else void flush()};$('appVersion').textContent='Verze '+(window.NDF_VERZE||'1.0.52');initNavigation();render();snapshot(false);void flush();
 
 setInterval(()=>{if(!document.hidden&&!busy&&!document.querySelector('#view input:focus,#view textarea:focus')&&['home','heating'].includes(page))void flush()},120000);
 
