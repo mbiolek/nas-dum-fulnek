@@ -21,7 +21,7 @@ const datum=v=>v?v%100+'. '+Math.floor(v/100)+'.':'vypnuto'
 function zDatumu(t){t=t.trim();if(t===''||t==='0'||/^vyp/i.test(t))return 0;const m=/^(\d{1,2})\.\s*(\d{1,2})\.?$/.exec(t);return m?Number(m[2])*100+Number(m[1]):NaN}
 const platneDatum=v=>v===0||Number.isInteger(v)&&v%100>=1&&v%100<=[31,29,31,30,31,30,31,31,30,31,30,31][Math.floor(v/100)-1]
 const popisHodnoty=(code,v,f)=>code===700?REZIM700[v]||fmt(v):code===642||code===643?datum(v):code===648?DOVOLENA[v]||fmt(v):code===10000?VYPZAP[v]||fmt(v):fmt(v/f)
-const CACHE_VERZE='1.0.52-r22',RELACE=Math.random().toString(36).slice(2,10)
+const CACHE_VERZE='1.0.52-r23',RELACE=Math.random().toString(36).slice(2,10)
 export function zaloguj(krok,zprava=null,data=null){try{window.H30?.c?.rpc('rw1_log',{relace:RELACE,krok,zprava:zprava&&String(zprava).slice(0,300),data}).then(()=>{},()=>{})}catch{}}
 async function volej(body,ms=150000){
  const user=window.H30,{data,error}=await user.c.auth.getSession()
