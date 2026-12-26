@@ -1,6 +1,6 @@
 (()=>{
 'use strict';
-const VERZE=window.NDF_VERZE='1.0.52 r23';
+const VERZE=window.NDF_VERZE='1.0.52 r24';
 {const g=document.querySelector('#gate30 small');if(g)g.textContent='NÁŠ DŮM FULNEK · '+VERZE}
 const cfg={url:'https://jhtqnvamwscjhmorqhvy.supabase.co',key:'sb_publishable_9EvFiaWYuwIsPAKg3X_0Jg_rxmMw704'}, $=id=>document.getElementById(id), diary=location.pathname.includes('/kotel/'),base=diary?'../':'./';
 const labels={heat:'Vytápění',history:'Historie vytápění',energy:'Energie',service:'Revize',diary:'Deník kotle'};
