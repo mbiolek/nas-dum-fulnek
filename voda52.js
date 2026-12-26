@@ -10,7 +10,24 @@ let data=null,stav='',nacita=false
 async function nacti(){
  if(nacita||!window.H30?.profile)return;nacita=true
  try{data=await window.H30.rpc('water52')}catch{data=null}finally{nacita=false}
- window.Voda52.prekresli?.()
+ window.Voda52.prekresli?.();window.Voda52.hero?.()
+}
+// Měsíc pro dlaždici na hlavní stránce: spotřeba od 1. dne měsíce podle denních dat SmVaK a odhad za celý měsíc.
+// Vrátí null, když data nejsou (dlaždice pak použije ruční odečty).
+function mesic(now=new Date()){
+ if(data===null&&!nacita)nacti()
+ const dny=data?.days,cena=+data?.bill?.price
+ if(!Array.isArray(dny)||!dny.length)return null
+ const praha=now.toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'}),klic=praha.slice(0,7)
+ const [y,m]=klic.split('-').map(Number),vMesici=new Date(Date.UTC(y,m,0)).getUTCDate()
+ const tento=dny.filter(x=>String(x[0]).slice(0,7)===klic&&ok(+x[1]))
+ if(!tento.length)return null
+ const m3=tento.reduce((a,x)=>a+ +x[1],0),posl=tento[tento.length-1][0],den=+String(posl).slice(8,10)
+ const odhad=tento.some(x=>x[2]),zbyva=Math.max(0,vMesici-den)
+ const p30=dny.filter(x=>ok(+x[1])&&!x[2]).slice(-30),prumer=p30.length?p30.reduce((a,x)=>a+ +x[1],0)/p30.length:m3/tento.length
+ const celkem=m3+prumer*zbyva
+ return {total:m3,estimated:odhad,last:posl,predictedM3:celkem,cost:ok(cena)?m3*cena:null,predicted:ok(cena)?celkem*cena:null,price:ok(cena)?cena:null,
+  source:'SmVaK: denní data do '+dm(posl)+(ok(cena)?', odhad podle průměru 30 dní a ceny '+fmt(cena,'Kč/m³')+' s DPH':'')}
 }
 // Řádek CSV: datum (d.m.rrrr), volitelně čas, a číslo s desetinnou čárkou. Se časem = stav vodoměru, bez času = denní spotřeba.
 function rozeber(text){
@@ -107,5 +124,5 @@ document.addEventListener('click',e=>{
  try{localStorage.setItem(PLYN,String(Date.now()))}catch{}
  window.Voda52.prekresli?.()
 },true)
-window.Voda52={html,upozorneni:()=>plyn()+upozorneni(),nacti,rozeber,prekresli:null}
+window.Voda52={html,upozorneni:()=>plyn()+upozorneni(),nacti,rozeber,mesic,prekresli:null,hero:null}
 })();
