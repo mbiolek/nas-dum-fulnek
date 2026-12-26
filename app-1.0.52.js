@@ -323,6 +323,7 @@ function period36(k,start,end,ints=energyIntervals36(k)){
 function latest36(k){return state.energy[k].rows.filter(r=>Number.isFinite(Date.parse(r.dt))&&Date.parse(r.dt)<=Date.now()).sort((a,b)=>Date.parse(a.dt)-Date.parse(b.dt)).at(-1)}
 function monthStats36(k,now=new Date()){
  if(k==='gas')return gasMonthModel46(now);
+ if(k==='water'){const v=window.Voda52?.mesic?.(now);if(v)return {actual:{total:v.total,estimated:v.estimated,cost:v.cost},predicted:v.predicted,last:latest36(k),source:v.source,auto:true}}
  const m=metrics(k),start=monthStart36(now),end=monthEnd36(now),last=latest36(k),cut=Math.min(+end,Date.parse(last?.dt||''));
  const actual=Number.isFinite(cut)&&cut>+start?period36(k,start,cut):null;
  const recent=m.i?.valid&&Date.parse(m.i.b.dt)<=+now&&+now-Date.parse(m.i.b.dt)<=45*ms;
@@ -461,6 +462,7 @@ function heroValue39(value,unit,digits,approx=false){
  if(!Number.isFinite(value))return '<span class="value-number39">—</span>';
  return (approx?'<span class="value-approx39">≈</span>':'')+'<span class="value-number39">'+esc(f(value,digits))+'</span><span class="value-unit39">'+esc(unit)+'</span>';
 }
+if(window.Voda52)window.Voda52.hero=()=>{if(page==='home'&&document.getElementById('heroStats'))renderHero36()};
 function renderHero36(){
  const month=new Date().toLocaleDateString('cs-CZ',{month:'long'});
  $('heroStats').innerHTML=energyOrder36.map(k=>{
