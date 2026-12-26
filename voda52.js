@@ -93,5 +93,19 @@ document.addEventListener('click',e=>{
  try{localStorage.setItem(ODLOZENO,String(Date.now()+864e5))}catch{}
  window.Voda52.prekresli?.()
 },true)
-window.Voda52={html,upozorneni,nacti,rozeber,prekresli:null}
+// Jednorázová připomínka: samoodečet plynoměru ke změně dodavatele plynu od 1. 1. 2027 (zobrazí se 31. 12. 2026 – 5. 1. 2027).
+const PLYN='plyn52-odecet-2027'
+function plyn(){
+ if(!window.H30?.profile?.owner)return ''
+ const t=Date.now();if(t<Date.parse('2026-12-31T00:00:00+01:00')||t>=Date.parse('2027-01-06T00:00:00+01:00'))return ''
+ try{if(localStorage.getItem(PLYN))return ''}catch{}
+ return '<div class="warn52" data-plyn-upozorneni><b>Samoodečet plynu ke změně dodavatele</b><small>Vyfoťte plynoměr tak, aby byl vidět stav i čas, a do 5. 1. pošlete stav e-mailem dosavadnímu dodavateli. Předmět: „Odečet ke změně dodavatele od 1. 1. 2027“. Stav si zapište i do odečtů v aplikaci.</small><button type="button" class="ghost" data-plyn-hotovo>Hotovo, odesláno</button></div>'
+}
+document.addEventListener('click',e=>{
+ if(!e.target.closest?.('[data-plyn-hotovo]'))return
+ e.preventDefault();e.stopPropagation()
+ try{localStorage.setItem(PLYN,String(Date.now()))}catch{}
+ window.Voda52.prekresli?.()
+},true)
+window.Voda52={html,upozorneni:()=>plyn()+upozorneni(),nacti,rozeber,prekresli:null}
 })();
