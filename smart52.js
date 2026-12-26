@@ -169,9 +169,10 @@ const rozbaleno=new Set((()=>{try{return JSON.parse(localStorage.getItem('sm52-r
 const nazev=d=>d.querySelector(':scope>summary')?.textContent.split(' · ')[0]||''
 function zapamatuj(e){const d=e.target;if(d.tagName!=='DETAILS'||!host?.contains(d))return;const n=nazev(d);if(!n)return;d.open?rozbaleno.add(n):rozbaleno.delete(n);try{localStorage.setItem('sm52-rozbaleno',JSON.stringify([...rozbaleno]))}catch{}}
 document.addEventListener('toggle',zapamatuj,true)
+if(window.Voda52)window.Voda52.prekresli=()=>{if(view==='gas'&&host?.isConnected&&!host.dataset.dirty)draw()}
 function draw(){
  if(!host?.isConnected||!H30.profile.owner)return
- host.innerHTML=(view==='gas'?gas()+remotePanel():view==='home'?prehled()+group('Plánování a návrhy',quick()+remotePanel()):panel()+remotePanel())+(view==='heating'?group('Podepsaný odečet RW1','<label>Parametr<select data-code>'+Object.entries(params).map(([k,[name]])=>'<option value="'+k+'" '+(k==='710'?'selected':'')+'>'+k+' · '+esc(name)+'</option>').join('')+'</select></label>'+(window.FULNEK_READ52===true?btn('read52','Ověřit odečet'):'<small>Čeká na ověření RO2 a přístupových pravidel.</small>')+'<p data-result role="status"></p>')+group('Historie povelů RW1','<p data-hist52>Povely z tohoto účtu se načtou na vyžádání.</p>'+btn('hist52','Načíst historii')):'')
+ host.innerHTML=(view==='gas'?gas()+(window.Voda52?.html()||'')+remotePanel():view==='home'?prehled()+group('Plánování a návrhy',quick()+remotePanel()):panel()+remotePanel())+(view==='heating'?group('Podepsaný odečet RW1','<label>Parametr<select data-code>'+Object.entries(params).map(([k,[name]])=>'<option value="'+k+'" '+(k==='710'?'selected':'')+'>'+k+' · '+esc(name)+'</option>').join('')+'</select></label>'+(window.FULNEK_READ52===true?btn('read52','Ověřit odečet'):'<small>Čeká na ověření RO2 a přístupových pravidel.</small>')+'<p data-result role="status"></p>')+group('Historie povelů RW1','<p data-hist52>Povely z tohoto účtu se načtou na vyžádání.</p>'+btn('hist52','Načíst historii')):'')
  for(const d of host.querySelectorAll('details'))if(rozbaleno.has(nazev(d)))d.open=true
 }
 async function actions(e){
