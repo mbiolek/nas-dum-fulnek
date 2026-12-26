@@ -73,5 +73,25 @@ document.addEventListener('submit',async e=>{
  try{await importuj([],[],{date:v.date,state:+v.state,price:+v.price});stav='Vyúčtování uloženo.'}catch{stav='Uložení se nepovedlo.'}
  window.Voda52.prekresli?.()
 },true)
-window.Voda52={html,nacti,rozeber,prekresli:null}
+// Týdenní připomínka: stav vodoměru starší než 7 dní. „Později“ odloží připomínku o 1 den.
+const ODLOZENO='voda52-odlozeno'
+function upozorneni(){
+ if(!window.H30?.profile?.owner)return ''
+ if(data===null){if(!nacita)nacti();return ''}
+ const ts=data?.last?.ts?Date.parse(data.last.ts):0,stari=Date.now()-ts
+ let odl=0;try{odl=+localStorage.getItem(ODLOZENO)||0}catch{}
+ if(stari<7*864e5||Date.now()<odl)return ''
+ const dni=ts?Math.floor(stari/864e5):null
+ return '<div class="warn52" data-voda-upozorneni><b>Odečty vody</b><small>'+(dni===null?'V aplikaci zatím nejsou stavy vodoměru.':'Poslední stav vodoměru je '+dni+' dní starý.')+' Přihlaste se do portálu SmVaK, v Naměřených stavech dejte Export do CSV a soubor nahrajte sem.</small>'
+  +'<div class="grid"><a class="ghost" style="display:block;text-align:center;padding:10px;border-radius:11px;border:1px solid;text-decoration:none" href="https://zis.smvak.cz/" target="_blank" rel="noopener noreferrer">Otevřít portál SmVaK</a>'
+  +'<label class="ghost" style="display:block;text-align:center;padding:10px;border-radius:11px;border:1px solid;cursor:pointer">Nahrát CSV<input type="file" accept=".csv,text/csv,text/plain" data-voda-soubor hidden></label>'
+  +'<button type="button" class="ghost" data-voda-pozdeji>Později</button></div>'+(stav?'<p role="status">'+esc(stav)+'</p>':'')+'</div>'
+}
+document.addEventListener('click',e=>{
+ if(!e.target.closest?.('[data-voda-pozdeji]'))return
+ e.preventDefault();e.stopPropagation()
+ try{localStorage.setItem(ODLOZENO,String(Date.now()+864e5))}catch{}
+ window.Voda52.prekresli?.()
+},true)
+window.Voda52={html,upozorneni,nacti,rozeber,prekresli:null}
 })();
