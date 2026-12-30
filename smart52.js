@@ -52,7 +52,7 @@ async function sync(push=false,initial=false){
 }
 function load(){try{return JSON.parse(homeVault.getItem(key))||defaults()}catch{return defaults()}}
 function save(note){if(!H30.profile.owner)return;delete host.dataset.dirty;cfg.base=revision;cfg.unsent=true;notice="Místní změny";advice=null;cfg.fires=cfg.fires.slice(-200);cfg.history.unshift([Date.now(),note]);cfg.history=cfg.history.slice(0,200);homeVault.setItem(key,JSON.stringify(cfg));draw()}
-function fresh(id){const [t,n]=data.live[id]||[];return ok(n)&&t<=Date.now()&&Date.now()-t<([8310,8314,8326,8700].includes(+id)?120000:1200000)?n:null}
+function fresh(id){const [t,n]=data.live[id]||[];return ok(n)&&t<=Date.now()&&Date.now()-t<([8310,8314,8326,8700].includes(+id)?360000:2400000)?n:null}
 const modeName=(k,v)=>!ok(v)?'—':k==642||k==643?(v?v%100+'. '+Math.floor(v/100)+'.':'vypnuto'):k==648?['Mráz','Redukovaný','Jmenovitý'][v]||'—':k==10000?['Vyp','Zap'][v]||'—':k==700?(['0 · Ochrana','1 · Automatický','2 · Útlum','3 · Komfort'][v]||'—'):k==780?['Vyp','Do útlumu','Do ochrany'][v]||'—':k==726?['Vyp','Zap'][v]||'—':fmt(v,params[k][2],2)
 function room(k,metric='temp'){const r=data.ht47[k],age=Date.now()-Date.parse(r?.[metric+'_ts']);return age>=0&&age<(r?.usb?900000:9000000)&&ok(r[metric])?r[metric]:null}
 function planning(){
@@ -180,7 +180,7 @@ async function actions(e){
  const k=e.target.closest('[data-do]')?.dataset.do;if(!k||!H30.profile.owner)return
  if(k.startsWith('rw1-')){const code=+k.slice(4);(await import('./rw1.mjs')).request(code,fresh(code),draw);return}
  const hotovo=()=>{nactiPovel();nactiPlany();draw()}
- if(k.startsWith('r700-')){const cil=+k.slice(5),v=fresh(700);if(!ok(v))return alert('Chybí čerstvá hodnota režimu z kotle. Zkuste to za několik minut.');if(cil===v)return;(await import('./rw1.mjs')).request(700,v,hotovo,cil);return}
+ if(k.startsWith('r700-')){let cil=+k.slice(5);const v=fresh(700);if(!ok(v))return alert('Chybí čerstvá hodnota režimu z kotle. Zkuste to za několik minut.');if(cil===v){if(cil===1)return;cil=1}(await import('./rw1.mjs')).request(700,v,hotovo,cil);return}
  if(k==='k710-'||k==='k710+'){const v=fresh(710);if(!ok(v))return alert('Chybí čerstvá hodnota z kotle.');(await import('./rw1.mjs')).request(710,v,hotovo,v+(k==='k710+'?0.5:-0.5));return}
  if(['odjezd','dovkonec','vypnout','natopit','vikend'].includes(k)){const R=await import('./rw1.mjs');R[{odjezd:'odjezd',dovkonec:'ukoncitDovolenou',vypnout:'vypnout',natopit:'natopit',vikend:'vikend'}[k]]({hodnoty:{642:poslední(642),643:poslední(643),648:poslední(648),700:fresh(700)},hotovo});return}
  if(k==='hist52'){const el=host.querySelector('[data-hist52]');el.textContent='Načítám…';try{await (await import('./rw1.mjs')).historie(el)}catch{el.textContent='Historie není dostupná.'}return}
