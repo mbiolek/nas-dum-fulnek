@@ -180,7 +180,7 @@ async function actions(e){
  const k=e.target.closest('[data-do]')?.dataset.do;if(!k||!H30.profile.owner)return
  if(k.startsWith('rw1-')){const code=+k.slice(4);(await import('./rw1.mjs')).request(code,fresh(code),draw);return}
  const hotovo=()=>{nactiPovel();nactiPlany();draw()}
- if(k.startsWith('r700-')){const cil=+k.slice(5),v=fresh(700);if(!ok(v))return alert('Chybí čerstvá hodnota režimu z kotle. Zkuste to za několik minut.');if(cil===v)return;(await import('./rw1.mjs')).request(700,v,hotovo,cil);return}
+ if(k.startsWith('r700-')){let cil=+k.slice(5);const v=fresh(700);if(!ok(v))return alert('Chybí čerstvá hodnota režimu z kotle. Zkuste to za několik minut.');if(cil===v){if(cil===1)return;cil=1}(await import('./rw1.mjs')).request(700,v,hotovo,cil);return}
  if(k==='k710-'||k==='k710+'){const v=fresh(710);if(!ok(v))return alert('Chybí čerstvá hodnota z kotle.');(await import('./rw1.mjs')).request(710,v,hotovo,v+(k==='k710+'?0.5:-0.5));return}
  if(['odjezd','dovkonec','vypnout','natopit','vikend'].includes(k)){const R=await import('./rw1.mjs');R[{odjezd:'odjezd',dovkonec:'ukoncitDovolenou',vypnout:'vypnout',natopit:'natopit',vikend:'vikend'}[k]]({hodnoty:{642:poslední(642),643:poslední(643),648:poslední(648),700:fresh(700)},hotovo});return}
  if(k==='hist52'){const el=host.querySelector('[data-hist52]');el.textContent='Načítám…';try{await (await import('./rw1.mjs')).historie(el)}catch{el.textContent='Historie není dostupná.'}return}
