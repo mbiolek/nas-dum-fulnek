@@ -193,7 +193,7 @@ async function actions(e){
  const {readController}=await import('./read52.mjs')
  const r=await readController(code)
  if(host===el&&H30===user&&user.profile.owner)report.textContent=code+' · '+modeName(code,r.value)+' · přijato '+date(Date.now())+' · pouze odečet'
- }catch{report.textContent='Odečet nepotvrzen. Zkontrolujte připojení a oprávnění.'}
+ }catch(err){report.textContent=({'bez-hodnoty':'Kotel hodnotu nevrátil. Parametr je asi vypnutý (---), nebo ho kotel nemá.',cas:'Odpověď z kotle nepřišla včas. Zkuste to znovu.','bez-vyzvy':'Olimex neposlal výzvu, je asi bez spojení. Zkuste to za chvíli.',locked:'Čtení je teď na serveru zamčené.',denied:'Na čtení nemáte oprávnění.'})[err?.duvod]||'Odečet nepotvrzen. Zkontrolujte připojení a oprávnění.'}
  finally{button.disabled=false;select.disabled=false}
  return
  }
