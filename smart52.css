@@ -31,3 +31,4 @@ dialog.vikend52 input{font:inherit;padding:8px;border-radius:10px;border:1px sol
 dialog.vikend52 .ovl52{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
 dialog.vikend52 button{min-height:46px;border-radius:12px;font:inherit;font-weight:600;border:1px solid #ffffff40;background:#ffffff26;color:inherit}
 dialog.vikend52 button[value=ano]{background:#ffcf80;color:#34382f;border-color:#ffcf80}
+.sm52 .krok52 .hodnota52{font-size:18px;font-weight:700;min-width:72px;background:transparent;border:1px dashed currentColor}
